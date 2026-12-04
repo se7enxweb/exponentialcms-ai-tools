@@ -1,5 +1,7 @@
 # @exponentialcms/ai-tools
 
+[![CI](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/live.yml)
+
 Typed tools for AI agents on [Exponential](https://github.com/se7enxweb/exponential):
 
 - **read tools on the GraphQL client**: read a node, list the content below one, search, list the content classes;
