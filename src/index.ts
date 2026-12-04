@@ -19,7 +19,18 @@ export type {
 } from './tools.js';
 export { TRON_PROTOCOL_VERSION, TRON_PROTOCOL_VERSIONS, TronError, createTronConnection, isTronWriteTool, tronAnswer, tronTools } from './tron.js';
 export type { TronCallResult, TronConnection, TronConnectionOptions, TronToolInfo, TronToolsOptions } from './tron.js';
-export { schemaToType, tronToolTypes, typedTronCaller } from './typegen.js';
+export { schemaToType, tronCatalogueTypes, tronToolTypes, typedTronCaller } from './typegen.js';
+export {
+  TRON_CATALOGUE_FORMAT,
+  canonicalJson,
+  catalogueToolInfo,
+  diffTronCatalogues,
+  parseTronCatalogue,
+  tronCatalogueHash,
+  tronToolHash,
+  verifyTronCatalogue,
+} from './catalogue.js';
+export type { TronCatalogue, TronCatalogueTool } from './catalogue.js';
 export { mastraInput, toLangChainTools, toMastraTools, toVercelAiTools } from './adapters.js';
 export type { LangChainHelpers, MastraHelpers, ToolSet, VercelAiHelpers } from './adapters.js';
 export { VERSION } from './version.js';

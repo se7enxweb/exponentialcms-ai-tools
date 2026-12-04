@@ -2,6 +2,11 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: the tron tool catalogue the server publishes (`exp:tron:catalogue:export`, the contract operation `tron.tools`):
+  `exponential-tron-types --catalogue <file or URL>`, `parseTronCatalogue()`, `verifyTronCatalogue()` (every tool hash and
+  the catalogue hash recomputed), `tronCatalogueTypes()` with `TRON_CATALOGUE_HASH`, `diffTronCatalogues()`; a reference
+  catalogue and its generated types (`@exponentialcms/ai-tools/tron-catalogue.json`, `@exponentialcms/ai-tools/tron-tools`),
+  checked for drift by the tests.
 - Updated: documentation: a guide per topic, deep dives on the read tools, tron, typed tron tools, the framework
   adapters and schemas, an API reference generated from TSDoc with an example for every export, and 13 runnable
   examples against a mock site and a mock tron; CI type-checks every code block of the docs and runs the examples.

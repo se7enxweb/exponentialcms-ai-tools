@@ -39,6 +39,36 @@ export interface TronToolInputs {
 export const TRON_WRITE_TOOLS = ["content_node_trash"] as const;
 ```
 
+## From the server's catalogue (with hashes)
+
+Exponential publishes tron's tool catalogue on its API contract (the feature set `tron`): every tool with its input
+and output JSON Schema, flags, policy, a **hash per tool** and a **catalogue hash**. Generate from it instead of a live
+`tools/list` when you want to know exactly which tools changed:
+
+```bash
+# the file of ./console exp:tron:catalogue:export on the server
+npx exponential-tron-types --catalogue tron-catalogue.json > src/tron-tools.ts
+# or the contract operation tron.tools, with an API key (scope read)
+TRON_TOKEN=expk_... npx exponential-tron-types --catalogue https://www.example.com/api/content/v1/tron/tools > src/tron-tools.ts
+```
+
+Every hash is recomputed before anything is written (`verifyTronCatalogue()`); a changed or partial file fails. The
+module gets `TRON_CATALOGUE_HASH`, so a deployment can compare it with `GET /api/content/v1/tron/hash`.
+
+```ts
+import { readFile } from 'node:fs/promises';
+import { diffTronCatalogues, parseTronCatalogue, verifyTronCatalogue } from '@exponentialcms/ai-tools';
+
+const read = async (file: string) => verifyTronCatalogue(parseTronCatalogue(JSON.parse(await readFile(file, 'utf8'))));
+const { added, removed, changed } = diffTronCatalogues(await read('old.json'), await read('tron-catalogue.json'));
+console.log({ added, removed, changed });
+```
+
+The package ships a **reference catalogue** (`@exponentialcms/ai-tools/tron-catalogue.json`, exported from an
+installation with tron 0.0.0.16) and its types (`@exponentialcms/ai-tools/tron-tools`). The test suite fails when the
+committed types are not what the catalogue generates (`npm run catalogue:types` regenerates them). Your own
+installation may offer fewer or more tools: generate from its catalogue for exact types.
+
 - One key per tool, sorted by name; tools with invalid names are left out.
 - The doc comment: the title (or name), the description, and "Changes something (not read-only)" for writes; at most
   500 characters, `*/` escaped, line breaks and control characters removed.

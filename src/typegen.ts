@@ -11,6 +11,7 @@
 
 import type { JsonSchema } from './schema.js';
 import type { TronCallResult, TronConnection, TronToolInfo } from './tron.js';
+import { catalogueToolInfo, type TronCatalogue } from './catalogue.js';
 
 const MAX_DEPTH = 24;
 
@@ -157,4 +158,28 @@ export function typedTronCaller<TInputs extends object>(connection: TronConnecti
   return function call<K extends keyof TInputs & string>(name: K, args: TInputs[K], signal?: AbortSignal): Promise<TronCallResult> {
     return connection.callTool(name, args as Record<string, unknown>, signal);
   };
+}
+
+/**
+ * The source of a module with the input types of the tools of a tron catalogue (the server's
+ * `exp:tron:catalogue:export` file or its `tron.tools` answer): what `tronToolTypes` writes, plus
+ * `TRON_CATALOGUE_HASH`, the hash the types were generated from, to compare with the contract operation `tron.catalogueHash` later.
+ *
+ * @param catalogue - The catalogue, parsed (and best verified) with `parseTronCatalogue` / `verifyTronCatalogue`.
+ *
+ * @example
+ * ```ts
+ * import { readFile, writeFile } from 'node:fs/promises';
+ * import { parseTronCatalogue, tronCatalogueTypes, verifyTronCatalogue } from '@exponentialcms/ai-tools';
+ *
+ * const catalogue = await verifyTronCatalogue(parseTronCatalogue(JSON.parse(await readFile('tron-catalogue.json', 'utf8'))));
+ * await writeFile('src/tron-tools.ts', tronCatalogueTypes(catalogue));
+ * ```
+ */
+export function tronCatalogueTypes(catalogue: TronCatalogue): string {
+  const source = tronToolTypes(
+    catalogue.tools.map(catalogueToolInfo),
+    `Written by exponential-tron-types from tron catalogue ${catalogue.hash} (${catalogue.count} tools). Do not edit.`,
+  );
+  return `${source}\n/** The hash of the catalogue these types were generated from. */\nexport const TRON_CATALOGUE_HASH = ${quote(catalogue.hash)};\n`;
 }

@@ -41,12 +41,24 @@
         "default": "./dist/cjs/index.js"
       }
     },
+    "./tron-tools": {
+      "import": {
+        "types": "./dist/esm/generated/tron-tools.d.ts",
+        "default": "./dist/esm/generated/tron-tools.js"
+      },
+      "require": {
+        "types": "./dist/cjs/generated/tron-tools.d.ts",
+        "default": "./dist/cjs/generated/tron-tools.js"
+      }
+    },
+    "./tron-catalogue.json": "./catalogue/tron-catalogue.json",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "src",
     "bin",
+    "catalogue",
     "docs",
     "README.md",
     "LICENSE",
@@ -58,6 +70,7 @@
   },
   "scripts": {
     "build": "node scripts/clean.mjs dist && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node scripts/cjs-package.mjs",
+    "catalogue:types": "npm run build && node bin/exponential-tron-types.mjs --catalogue catalogue/tron-catalogue.json > src/generated/tron-tools.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "pretest": "node scripts/clean.mjs build-test && tsc -p tsconfig.test.json",

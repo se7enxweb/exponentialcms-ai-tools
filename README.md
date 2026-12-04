@@ -66,6 +66,7 @@ The token is a credential of a real user: keep it on the server, never in a brow
 
 ```bash
 npx exponential-tron-types --url https://www.example.com/tron/mcp --token-file ~/.config/tron/agent.token > src/tron-tools.ts
+npx exponential-tron-types --catalogue tron-catalogue.json > src/tron-tools.ts   # the server's catalogue, hashes checked
 ```
 
 ```ts
