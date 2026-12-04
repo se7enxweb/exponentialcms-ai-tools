@@ -1,6 +1,6 @@
 # @exponentialcms/ai-tools
 
-[![CI](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/live.yml) [![License: GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT](https://img.shields.io/badge/license-GPL--2.0--or--later%20OR%20LGPL--2.1--or--later%20OR%20MIT-blue)](LICENSE)
+[![CI](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-ai-tools/actions/workflows/live.yml) [![License: GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT](https://img.shields.io/badge/license-GPL--2.0--or--later%20OR%20LGPL--2.1--or--later%20OR%20MIT-blue)](LICENSE) ![npm: not published yet](https://img.shields.io/badge/npm-not%20published%20yet-lightgrey)
 
 Typed tools for AI agents on [Exponential](https://github.com/se7enxweb/exponential):
 
@@ -11,6 +11,8 @@ Typed tools for AI agents on [Exponential](https://github.com/se7enxweb/exponent
 - **adapters** for the Vercel AI SDK, LangChain.js and Mastra. No runtime dependency.
 
 > Status: 1.0.0, not published yet. Peer: `@exponentialcms/query` (and `@exponentialcms/client` for the client).
+
+> New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md) runs Exponential 6 in a container and puts a typed query on a page.
 
 There is no separate MCP package: tron is the MCP bridge of Exponential. Writes for agents go through tron, where
 the site's administrators decide which tools exist and every write is audited before it runs.
