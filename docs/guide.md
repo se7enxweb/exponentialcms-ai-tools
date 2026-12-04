@@ -1,7 +1,18 @@
 # Guide: AI agents on Exponential
 
-This guide shows how an agent built with the Vercel AI SDK, LangChain.js or Mastra reads an Exponential site through
-the read tools of this package, and how it uses the tools of Exponential Tron for everything else.
+**What this is.** The whole package on one page: how an agent built with the Vercel AI SDK, LangChain.js or Mastra
+reads an Exponential site through the read tools of this package, and uses the tools of Exponential Tron for
+everything else. **When to use it.** For an overview; each section links to its deep dive.
+
+Quick example:
+
+```ts
+import { createContentTools, createTronConnection, toolList, tronTools } from '@exponentialcms/ai-tools';
+
+const readTools = createContentTools(client, { maxResults: 20 });
+const connection = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '' });
+const all = [...toolList(readTools), ...(await tronTools(connection))];
+```
 
 ## 1. Choose the path
 
@@ -14,12 +25,17 @@ the read tools of this package, and how it uses the tools of Exponential Tron fo
 
 ## 2. A read key
 
+Deep dive: [read-tools.md](read-tools.md), keys: [authentication.md](authentication.md).
+
 Create a key in the administration (Setup > GraphQL, or `exp:graphql:keys`) with the scope `graphql:read`, limited to
 the siteaccess the agent reads. A public read key (`exp:graphql:keys --public`) is enough for published content.
 
 ```ts
-const client = createClient({ url: 'https://www.example.com', siteaccess: 'site', auth: apiKey(process.env.EXP_READ_KEY!) });
-const tools = createContentTools(client, { maxResults: 20 });
+import { apiKey, createClient } from '@exponentialcms/client';
+import { createContentTools } from '@exponentialcms/ai-tools';
+
+const site = createClient({ url: 'https://www.example.com', siteaccess: 'site', auth: apiKey(process.env['EXP_READ_KEY'] ?? 'expk_missing') });
+const readTools = createContentTools(site, { maxResults: 20 });
 ```
 
 Options: `language` (read in one language), `maxResults` (cap of lists, at most 100), `extraSelection` (fields of
@@ -27,21 +43,29 @@ your classes, for example `... on ng_article { intro { text } }`), `prefix` (too
 
 ## 3. Tron
 
+Deep dive: [tron.md](tron.md).
+
 Tron's HTTP transport is off until the site opens it (`tron.ini [HTTPSettings] Enabled=true`, see tron's README).
 An administrator issues a token for the agent's user in Setup > tron; the agent sees only the tools that user may
 call, and every call is in tron's audit log.
 
 ```ts
-const tron = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: () => readToken() });
-const tools = await tronTools(tron, { allowWrite: false });
+import { createTronConnection, tronTools } from '@exponentialcms/ai-tools';
+
+declare function readToken(): Promise<string>;
+const connection = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: () => readToken() });
+const readOnly = await tronTools(connection, { allowWrite: false });
 ```
 
 - `allowWrite: true` includes tools that change something; restrict them with `include`.
-- `maxAnswerLength` (default 20 000) cuts long text answers; structured answers are passed as they are.
+- `maxAnswerLength` (default 20 000) cuts long answers; a structured answer is passed as it is when its JSON fits,
+  and as cut JSON text when it does not.
 - Errors: `TronError` with `status` (401 token, 403 not allowed or foreign origin, 404 transport off) and `code`
   (JSON-RPC error).
 
 ## 4. Typed tool definitions of tron
+
+Deep dive: [tron-types.md](tron-types.md).
 
 ```bash
 TRON_TOKEN=$(cat ~/.config/tron/agent.token) npx exponential-tron-types --url https://www.example.com/tron/mcp > src/tron-tools.ts
@@ -51,6 +75,8 @@ The file holds `interface TronToolInputs` (one key per tool, the input type from
 as a doc comment) and `TRON_WRITE_TOOLS`. Write it again when tron's programs change; commit it with your code.
 
 ## 5. Frameworks
+
+Deep dive: [frameworks.md](frameworks.md).
 
 All three adapters take a record of tools (`createContentTools()`) or a list (`tronTools()`), and refuse two tools of
 one name. Combine them: `toVercelAiTools([...Object.values(contentTools), ...tronReadTools], { tool, jsonSchema })`.
@@ -65,6 +91,8 @@ one name. Combine them: `toVercelAiTools([...Object.values(contentTools), ...tro
 
 ## 6. Troubleshooting
 
+All of it: [troubleshooting.md](troubleshooting.md).
+
 | Symptom | Cause |
 |---|---|
 | `ToolInputError` | the model sent something the schema refuses; the message lists each problem |
@@ -74,6 +102,8 @@ one name. Combine them: `toVercelAiTools([...Object.values(contentTools), ...tro
 | empty tool list from `tronTools()` | every tool of the user is a write; pass `allowWrite: true` if you mean it |
 
 ## 7. How schemas from tron are read
+
+Deep dive: [schemas.md](schemas.md).
 
 Tron writes its schemas for PHP. A `pattern` that JavaScript cannot compile, or one that nests unbounded
 quantifiers (`(a+)+`, the shape of catastrophic backtracking), is not checked on this side: tron checks every input

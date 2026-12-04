@@ -2,6 +2,9 @@
 
 ## 1.0.0 (not released yet)
 
+- Updated: documentation: a guide per topic, deep dives on the read tools, tron, typed tron tools, the framework
+  adapters and schemas, an API reference generated from TSDoc with an example for every export, and 13 runnable
+  examples against a mock site and a mock tron; CI type-checks every code block of the docs and runs the examples.
 - Added: `createContentTools()`: the read tools `exp_get_node`, `exp_list_children`, `exp_search` and
   `exp_content_classes` on the GraphQL client, input checked against each tool's JSON schema, values as variables.
 - Added: `createTronConnection()` and `tronTools()`: the tools of Exponential Tron over its HTTP transport, writes left

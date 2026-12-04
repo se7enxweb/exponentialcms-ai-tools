@@ -40,7 +40,23 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 const TYPES = new Set(['string', 'integer', 'number', 'boolean', 'null', 'array', 'object']);
 
-/** The TypeScript type of a JSON schema of the subset tron writes; every value from the schema is checked or quoted. */
+/**
+ * The TypeScript type of a JSON schema of the subset tron writes. Strings, numbers and booleans become their types,
+ * enums and `const` literal types, arrays `T[]`, objects an object type with quoted keys and optional keys where not
+ * required (descriptions as doc comments), `oneOf`/`anyOf` and type lists unions; anything else `unknown`.
+ *
+ * @param schema - The schema.
+ * @param indent - The indentation of nested lines.
+ * @param depth - Used internally for recursion; leave it out.
+ *
+ * @example
+ * ```ts
+ * import { schemaToType } from '@exponentialcms/ai-tools';
+ *
+ * schemaToType({ type: 'string', enum: ['low', 'high'] });       // '"low" | "high"'
+ * schemaToType({ type: 'array', items: { type: 'integer' } });    // 'number[]'
+ * ```
+ */
 export function schemaToType(schema: JsonSchema | undefined, indent = '', depth = 0): string {
   if (!isObject(schema) || depth > MAX_DEPTH) return 'unknown';
   const variants = Array.isArray(schema.oneOf) ? schema.oneOf : Array.isArray(schema.anyOf) ? schema.anyOf : undefined;
@@ -86,7 +102,22 @@ export function schemaToType(schema: JsonSchema | undefined, indent = '', depth 
   }
 }
 
-/** The source of a module with the input types of tron's tools (interface TronToolInputs, one key per tool). */
+/**
+ * The source of a module with the input types of tron's tools: `interface TronToolInputs` (one key per tool,
+ * sorted, its description and "Changes something" on writes as a doc comment) and `TRON_WRITE_TOOLS`. Texts from tron
+ * cannot break the module: comments are escaped, names and values quoted.
+ *
+ * @param tools - The tools as `listTools()` answers them.
+ * @param header - The comment at the top.
+ *
+ * @example
+ * ```ts
+ * import { writeFile } from 'node:fs/promises';
+ * import { tronToolTypes } from '@exponentialcms/ai-tools';
+ *
+ * await writeFile('src/tron-tools.ts', tronToolTypes(await tron.listTools()));
+ * ```
+ */
 export function tronToolTypes(tools: TronToolInfo[], header = 'Written by exponential-tron-types from tron tools/list. Do not edit.'): string {
   const sorted = [...tools].filter((t) => /^[a-z][a-z0-9_]{1,63}$/.test(t.name)).sort((a, b) => a.name.localeCompare(b.name));
   const entries = sorted.map((tool) => {
@@ -107,7 +138,21 @@ export function tronToolTypes(tools: TronToolInfo[], header = 'Written by expone
   ].join('\n');
 }
 
-/** A caller of tron's tools checked against the generated TronToolInputs. */
+/**
+ * A caller of tron's tools checked against a generated `TronToolInputs`: the tool name and its input are checked by
+ * the compiler. It answers tron's raw `TronCallResult`.
+ *
+ * @param connection - The tron connection.
+ *
+ * @example
+ * ```ts
+ * import { typedTronCaller } from '@exponentialcms/ai-tools';
+ *
+ * interface TronToolInputs { content_node_read: { nodeId: number } } // as exponential-tron-types writes it
+ * const call = typedTronCaller<TronToolInputs>(tron);
+ * const result = await call('content_node_read', { nodeId: 2 });
+ * ```
+ */
 export function typedTronCaller<TInputs extends object>(connection: TronConnection) {
   return function call<K extends keyof TInputs & string>(name: K, args: TInputs[K], signal?: AbortSignal): Promise<TronCallResult> {
     return connection.callTool(name, args as Record<string, unknown>, signal);

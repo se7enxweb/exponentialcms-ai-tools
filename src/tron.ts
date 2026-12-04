@@ -14,12 +14,43 @@ import type { JsonSchema } from './schema.js';
 import { defineTool, type ExponentialTool } from './tools.js';
 import { VERSION } from './version.js';
 
+/**
+ * The MCP protocol version this client offers tron first in `initialize`: `2025-11-25`.
+ *
+ * @example
+ * ```ts
+ * import { TRON_PROTOCOL_VERSION } from '@exponentialcms/ai-tools';
+ *
+ * console.log(`speaking MCP ${TRON_PROTOCOL_VERSION}`);
+ * ```
+ */
 export const TRON_PROTOCOL_VERSION = '2025-11-25';
 
-/** The protocol versions this client speaks, newest first (tron negotiates one of them in initialize). */
+/**
+ * The MCP protocol versions this client speaks, newest first: `2025-11-25`, `2025-06-18`, `2025-03-26`. A tron
+ * that answers `initialize` with another version is refused.
+ *
+ * @example
+ * ```ts
+ * import { TRON_PROTOCOL_VERSIONS } from '@exponentialcms/ai-tools';
+ *
+ * const hello = await tron.initialize();
+ * TRON_PROTOCOL_VERSIONS.includes(hello.protocolVersion); // true
+ * ```
+ */
 export const TRON_PROTOCOL_VERSIONS: readonly string[] = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
-/** A tool as tron lists it (MCP tools/list). */
+/**
+ * A tool as tron lists it (MCP `tools/list`): its name, title, description, input schema, output schema and
+ * annotations (`readOnlyHint` marks a tool that changes nothing).
+ *
+ * @example
+ * ```ts
+ * import type { TronToolInfo } from '@exponentialcms/ai-tools';
+ *
+ * const onlyContent = (tool: TronToolInfo) => tool.name.startsWith('content_') && tool.annotations?.readOnlyHint === true;
+ * ```
+ */
 export interface TronToolInfo {
   name: string;
   title?: string;
@@ -29,13 +60,40 @@ export interface TronToolInfo {
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean; title?: string };
 }
 
-/** The answer of a tool (MCP tools/call). */
+/**
+ * The answer of a tron tool (MCP `tools/call`): content parts (text), optional structured content, and `isError`.
+ * `tronAnswer()` turns it into what the model should see.
+ *
+ * @example
+ * ```ts
+ * import { tronAnswer, type TronCallResult } from '@exponentialcms/ai-tools';
+ *
+ * const result: TronCallResult = await tron.callTool('content_node_read', { nodeId: 2 });
+ * const forModel = tronAnswer(result);
+ * ```
+ */
 export interface TronCallResult {
   content: { type: string; text?: string; [key: string]: unknown }[];
   structuredContent?: unknown;
   isError?: boolean;
 }
 
+/**
+ * A failure of tron or of the connection to it. `status` is the HTTP status when tron answered (401: the token is
+ * missing, unknown, expired or revoked; 403: the user may not use tron or the origin is foreign); `code` is the
+ * JSON-RPC error code when tron answered with one.
+ *
+ * @example
+ * ```ts
+ * import { TronError } from '@exponentialcms/ai-tools';
+ *
+ * try {
+ *   await tron.listTools();
+ * } catch (error) {
+ *   if (error instanceof TronError && error.status === 401) console.error('issue a new tron token for the agent');
+ * }
+ * ```
+ */
 export class TronError extends Error {
   constructor(
     message: string,
@@ -47,6 +105,22 @@ export class TronError extends Error {
   }
 }
 
+/**
+ * The options of `createTronConnection()`.
+ *
+ * @example
+ * ```ts
+ * import { createTronConnection, type TronConnectionOptions } from '@exponentialcms/ai-tools';
+ *
+ * const options: TronConnectionOptions = {
+ *   url: 'https://www.example.com/tron/mcp',
+ *   token: async () => process.env['TRON_TOKEN'] ?? '',
+ *   timeoutMs: 30_000,
+ *   clientName: 'support-agent',
+ * };
+ * const connection = createTronConnection(options);
+ * ```
+ */
 export interface TronConnectionOptions {
   /** The end point, e.g. https://www.example.com/tron/mcp (or /mcp with tron's URL alias). https only, except localhost. */
   url: string;
@@ -59,6 +133,19 @@ export interface TronConnectionOptions {
   clientName?: string;
 }
 
+/**
+ * A connection to tron's HTTP transport: `initialize()` (once; again after a failure), `listTools()` (every page)
+ * and `callTool()`.
+ *
+ * @example
+ * ```ts
+ * import type { TronConnection } from '@exponentialcms/ai-tools';
+ *
+ * async function readNode(connection: TronConnection, nodeId: number) {
+ *   return connection.callTool('content_node_read', { nodeId });
+ * }
+ * ```
+ */
 export interface TronConnection {
   initialize(): Promise<{ protocolVersion: string; serverInfo?: { name: string; version: string } }>;
   listTools(signal?: AbortSignal): Promise<TronToolInfo[]>;
@@ -84,6 +171,22 @@ function checkUrl(raw: string): string {
   return url.toString();
 }
 
+/**
+ * A connection to Exponential Tron, the MCP server of Exponential, over its HTTP transport (stateless JSON-RPC over
+ * `POST`). Every call runs as the user of the token, under that user's roles and policies, and is audited by tron.
+ * Server side only: the token is a credential of a user.
+ *
+ * @param options - See `TronConnectionOptions`.
+ * @throws TypeError for a URL that is not `https` (except localhost) or that carries credentials.
+ *
+ * @example
+ * ```ts
+ * import { createTronConnection } from '@exponentialcms/ai-tools';
+ *
+ * const connection = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '' });
+ * const list = await connection.listTools();
+ * ```
+ */
 export function createTronConnection(options: TronConnectionOptions): TronConnection {
   const url = checkUrl(options.url);
   const fetchFn = options.fetch ?? ((input: string, init: RequestInit) => globalThis.fetch(input, init));
@@ -184,11 +287,33 @@ export function createTronConnection(options: TronConnectionOptions): TronConnec
   return connection;
 }
 
-/** A tool of tron changes something unless tron marks it read-only (MCP annotation readOnlyHint). */
+/**
+ * Whether a tool of tron changes something: true unless tron marks it read-only (`annotations.readOnlyHint`).
+ *
+ * @param tool - The tool as tron lists it.
+ *
+ * @example
+ * ```ts
+ * import { isTronWriteTool } from '@exponentialcms/ai-tools';
+ *
+ * const writes = (await tron.listTools()).filter(isTronWriteTool).map((t) => t.name);
+ * ```
+ */
 export function isTronWriteTool(tool: TronToolInfo): boolean {
   return tool.annotations?.readOnlyHint !== true;
 }
 
+/**
+ * The options of `tronTools()`.
+ *
+ * @example
+ * ```ts
+ * import { tronTools, type TronToolsOptions } from '@exponentialcms/ai-tools';
+ *
+ * const options: TronToolsOptions = { allowWrite: true, include: (t) => t.name.startsWith('ticket_'), maxAnswerLength: 5_000 };
+ * const ticketTools = await tronTools(tron, options);
+ * ```
+ */
 export interface TronToolsOptions {
   /** Include tools that change something (default false: an agent gets read tools only). */
   allowWrite?: boolean;
@@ -198,7 +323,22 @@ export interface TronToolsOptions {
   maxAnswerLength?: number;
 }
 
-/** The answer of a tron tool for the model: its structured content, else its text, cut to a length. */
+/**
+ * What the model gets of a tron answer: the structured content when there is one (as text, cut, when its JSON is
+ * longer than `maxLength`), else the text parts joined with newlines, cut to `maxLength` characters with a note.
+ *
+ * @param result - The answer of `callTool()`.
+ * @param maxLength - The most characters (default 20 000).
+ * @throws TronError when the answer is an error (`isError`).
+ *
+ * @example
+ * ```ts
+ * import { tronAnswer } from '@exponentialcms/ai-tools';
+ *
+ * tronAnswer({ content: [{ type: 'text', text: 'node 2' }], structuredContent: { id: 2 } }); // { id: 2 }
+ * tronAnswer({ content: [{ type: 'text', text: 'a long text' }] }, 6);                     // 'a long\n[cut at 6 characters]'
+ * ```
+ */
 export function tronAnswer(result: TronCallResult, maxLength = 20_000): unknown {
   const content = result && Array.isArray(result.content) ? result.content : [];
   const textOf = () =>
@@ -218,7 +358,22 @@ export function tronAnswer(result: TronCallResult, maxLength = 20_000): unknown 
   return cut(textOf());
 }
 
-/** The tools tron offers this token, as tools of this package (input checked against tron's schema before a call). */
+/**
+ * The tools tron offers this token, as tools of this package: read-only tools by default, writes only with
+ * `allowWrite: true`, narrowed by `include`. Tools with names that are not `^[a-z][a-z0-9_]{1,63}$` are left out.
+ * Each checks its input against tron's schema before it calls tron, and answers through `tronAnswer()`.
+ *
+ * @param connection - The tron connection.
+ * @param options - See `TronToolsOptions`.
+ *
+ * @example
+ * ```ts
+ * import { createTronConnection, tronTools } from '@exponentialcms/ai-tools';
+ *
+ * const connection = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '' });
+ * const readOnly = await tronTools(connection);
+ * ```
+ */
 export async function tronTools(connection: TronConnection, options: TronToolsOptions = {}): Promise<ExponentialTool[]> {
   const listed = await connection.listTools();
   return listed

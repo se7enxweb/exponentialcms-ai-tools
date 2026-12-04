@@ -13,12 +13,41 @@
 import { checkSelection, childrenQuery, nodeQuery, searchQuery, type NodeBy } from '@exponentialcms/query';
 import { checkInput, type JsonSchema } from './schema.js';
 
-/** The part of a client the tools call (ExponentialClient of @exponentialcms/client fits). */
+/**
+ * The part of a client the read tools call: `request(document, variables, { signal })`. The `ExponentialClient` of
+ * `@exponentialcms/client` fits; so does any object of your own with that method (a cache in front of the client, a
+ * test double).
+ *
+ * @example
+ * ```ts
+ * import { createContentTools, type ToolClient } from '@exponentialcms/ai-tools';
+ *
+ * const logged: ToolClient = {
+ *   request<TData>(document: string, variables?: Record<string, unknown>, options?: { signal?: AbortSignal }) {
+ *     console.log('query', variables);
+ *     return client.request<TData>(document, variables, options ?? {});
+ *   },
+ * };
+ * const readTools = createContentTools(logged);
+ * ```
+ */
 export interface ToolClient {
   request<TData = unknown>(document: string, variables?: Record<string, unknown>, options?: { signal?: AbortSignal }): Promise<TData>;
 }
 
-/** A tool, framework-neutral: toVercelAiTools(), toLangChainTools() and toMastraTools() turn it into theirs. */
+/**
+ * A tool, framework-neutral: a name, a description, the JSON schema of its input, whether it changes something, and
+ * `execute()`. `toVercelAiTools()`, `toLangChainTools()` and `toMastraTools()` turn it into the framework's shape.
+ *
+ * @example
+ * ```ts
+ * import type { ExponentialTool } from '@exponentialcms/ai-tools';
+ *
+ * function describe(tool: ExponentialTool<never, unknown>): string {
+ *   return `${tool.name}${tool.write ? ' (changes something)' : ''}: ${tool.description}`;
+ * }
+ * ```
+ */
 export interface ExponentialTool<TInput = Record<string, unknown>, TOutput = unknown> {
   name: string;
   description: string;
@@ -28,7 +57,21 @@ export interface ExponentialTool<TInput = Record<string, unknown>, TOutput = unk
   execute(input: TInput, options?: { signal?: AbortSignal }): Promise<TOutput>;
 }
 
-/** The input of a tool was refused (the message lists every problem, for the model to correct). */
+/**
+ * The input of a tool was refused by its schema, before anything was sent. `tool` is the tool's name, `problems`
+ * every problem; the message lists them all, so the model can correct its call.
+ *
+ * @example
+ * ```ts
+ * import { ToolInputError } from '@exponentialcms/ai-tools';
+ *
+ * try {
+ *   await tools.get_node.execute({ nodeId: -1 });
+ * } catch (error) {
+ *   if (error instanceof ToolInputError) console.log(error.tool, error.problems); // exp_get_node ['input.nodeId: at least 1']
+ * }
+ * ```
+ */
 export class ToolInputError extends Error {
   constructor(
     readonly tool: string,
@@ -39,7 +82,25 @@ export class ToolInputError extends Error {
   }
 }
 
-/** Wraps execute() with the input check of its schema. */
+/**
+ * Wraps a tool's `execute()` with the check of its input schema (`checkInput()`): input the schema refuses throws a
+ * `ToolInputError` and never reaches your code. Use it for tools of your own that sit next to the Exponential tools.
+ *
+ * @param tool - The tool.
+ *
+ * @example
+ * ```ts
+ * import { defineTool } from '@exponentialcms/ai-tools';
+ *
+ * const echo = defineTool<{ text: string }, string>({
+ *   name: 'echo',
+ *   description: 'Answers the text.',
+ *   inputSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 100 } }, required: ['text'], additionalProperties: false },
+ *   write: false,
+ *   execute: async (input) => input.text,
+ * });
+ * ```
+ */
 export function defineTool<TInput, TOutput>(tool: ExponentialTool<TInput, TOutput>): ExponentialTool<TInput, TOutput> {
   return {
     ...tool,
@@ -51,6 +112,22 @@ export function defineTool<TInput, TOutput>(tool: ExponentialTool<TInput, TOutpu
   };
 }
 
+/**
+ * The options of `createContentTools()`.
+ *
+ * @example
+ * ```ts
+ * import { createContentTools, type ContentToolsOptions } from '@exponentialcms/ai-tools';
+ *
+ * const options: ContentToolsOptions = {
+ *   language: 'eng-GB',
+ *   maxResults: 20,
+ *   extraSelection: '... on ng_recipe { intro { text } }',
+ *   prefix: 'site_',
+ * };
+ * const readTools = createContentTools(client, options);
+ * ```
+ */
 export interface ContentToolsOptions {
   /** The language to read in (default: the siteaccess's). */
   language?: string;
@@ -65,6 +142,18 @@ export interface ContentToolsOptions {
   prefix?: string;
 }
 
+/**
+ * One content as the read tools answer it: the base fields, and any fields of `extraSelection` (as extra keys).
+ *
+ * @example
+ * ```ts
+ * import type { NodeSummary } from '@exponentialcms/ai-tools';
+ *
+ * const { node } = await tools.get_node.execute({ urlAlias: 'about' });
+ * const summary: NodeSummary | null = node;
+ * console.log(summary?.name, summary?.url, summary?.location?.parentId);
+ * ```
+ */
 export interface NodeSummary {
   id: number;
   remoteId: string;
@@ -82,11 +171,35 @@ export interface NodeSummary {
 
 const BASE = 'id remoteId name classIdentifier className published modified url urlAlias language location { id parentId }';
 
+/**
+ * The input of `exp_get_node`: exactly one of `nodeId`, `urlAlias` (`""` for the home page) or `remoteId` (of the
+ * location).
+ *
+ * @example
+ * ```ts
+ * import type { GetNodeInput } from '@exponentialcms/ai-tools';
+ *
+ * const input: GetNodeInput = { urlAlias: 'about/company' };
+ * await tools.get_node.execute(input);
+ * ```
+ */
 export interface GetNodeInput {
   nodeId?: number;
   urlAlias?: string;
   remoteId?: string;
 }
+/**
+ * The input of `exp_list_children`: `parentId`, and optionally `classes`, `depth` (1 to 5), `limit` (1 to
+ * `maxResults`), `offset` (0 to 10 000) and `sort` (`priority`, `published`, `modified`, `name`).
+ *
+ * @example
+ * ```ts
+ * import type { ListChildrenInput } from '@exponentialcms/ai-tools';
+ *
+ * const input: ListChildrenInput = { parentId: 60, classes: ['ng_recipe'], depth: 2, sort: 'published', limit: 5 };
+ * const { totalCount, nodes } = await tools.list_children.execute(input);
+ * ```
+ */
 export interface ListChildrenInput {
   parentId: number;
   classes?: string[];
@@ -95,6 +208,18 @@ export interface ListChildrenInput {
   offset?: number;
   sort?: 'priority' | 'published' | 'modified' | 'name';
 }
+/**
+ * The input of `exp_search`: `text` (1 to 200 characters), and optionally `classes`, `subtree` (node ids),
+ * `publishedAfter` (ISO 8601), `limit` and `offset`.
+ *
+ * @example
+ * ```ts
+ * import type { SearchInput } from '@exponentialcms/ai-tools';
+ *
+ * const input: SearchInput = { text: 'pasta', classes: ['ng_recipe'], publishedAfter: '2026-01-01' };
+ * const { totalCount, nodes } = await tools.search.execute(input);
+ * ```
+ */
 export interface SearchInput {
   text: string;
   classes?: string[];
@@ -103,10 +228,34 @@ export interface SearchInput {
   limit?: number;
   offset?: number;
 }
+/**
+ * The input of `exp_content_classes`: optionally the class identifiers to list (at most 50).
+ *
+ * @example
+ * ```ts
+ * import type { ContentClassesInput } from '@exponentialcms/ai-tools';
+ *
+ * const input: ContentClassesInput = { identifiers: ['ng_article', 'ng_recipe'] };
+ * const { classes } = await tools.content_classes.execute(input);
+ * ```
+ */
 export interface ContentClassesInput {
   identifiers?: string[];
 }
 
+/**
+ * The read tools of `createContentTools()`, keyed by short names. Each tool's `name` carries the prefix
+ * (`exp_get_node`): that is the name the model sees.
+ *
+ * @example
+ * ```ts
+ * import type { ContentTools } from '@exponentialcms/ai-tools';
+ *
+ * function names(readTools: ContentTools): string[] {
+ *   return Object.values(readTools).map((t) => t.name); // ['exp_get_node', 'exp_list_children', 'exp_search', 'exp_content_classes']
+ * }
+ * ```
+ */
 export interface ContentTools {
   get_node: ExponentialTool<GetNodeInput, { node: NodeSummary | null }>;
   list_children: ExponentialTool<ListChildrenInput, { totalCount: number; nodes: NodeSummary[] }>;
@@ -120,8 +269,25 @@ const INT_MAX = 2_147_483_647;
 const SORT = { priority: 'PRIORITY', published: 'PUBLISHED', modified: 'MODIFIED', name: 'NAME' } as const;
 
 /**
- * The read tools on a client. The keys are short (get_node ...); each tool's name carries the prefix (exp_get_node).
- * Use a client with a read key or a public read key: the tools answer what that key may read.
+ * The read tools on a client: `exp_get_node`, `exp_list_children`, `exp_search` and `exp_content_classes`. Each
+ * checks its input, sends the model's values only as GraphQL variables, and answers compact JSON. The tools answer
+ * what the client's key may read: give it a read key (`graphql:read`) or a public read key; `exp_content_classes`
+ * needs a signed-in key.
+ *
+ * @param client - A client (`ToolClient`).
+ * @param options - See `ContentToolsOptions`.
+ * @throws TypeError for a prefix that is not letters, digits and `_` (at most 20), or a `maxResults` that is not a number.
+ * @throws Error from `checkSelection()` for an `extraSelection` that could change the query.
+ *
+ * @example
+ * ```ts
+ * import { apiKey, createClient } from '@exponentialcms/client';
+ * import { createContentTools } from '@exponentialcms/ai-tools';
+ *
+ * const site = createClient({ url: 'https://www.example.com', auth: apiKey(process.env['EXP_READ_KEY'] ?? 'expk_missing') });
+ * const readTools = createContentTools(site, { maxResults: 20 });
+ * const answer = await readTools.search.execute({ text: 'pasta', limit: 5 });
+ * ```
  */
 export function createContentTools(client: ToolClient, options: ContentToolsOptions = {}): ContentTools {
   const prefix = options.prefix ?? 'exp_';
@@ -252,7 +418,19 @@ export function createContentTools(client: ToolClient, options: ContentToolsOpti
   return { get_node, list_children, search, content_classes };
 }
 
-/** The tools of a record as a list (for the adapters). */
+/**
+ * The tools of a record (`createContentTools()`) as a list; a list is copied. Use it to put read tools and tron's
+ * tools into one list.
+ *
+ * @param tools - A record or a list of tools.
+ *
+ * @example
+ * ```ts
+ * import { toolList, tronTools } from '@exponentialcms/ai-tools';
+ *
+ * const all = [...toolList(tools), ...(await tronTools(tron))];
+ * ```
+ */
 export function toolList(tools: readonly ExponentialTool<never, unknown>[] | object): ExponentialTool<never, unknown>[] {
   // a record of tools (createContentTools(): an interface without an index signature) or a list (tronTools())
   return (Array.isArray(tools) ? [...(tools as readonly ExponentialTool<never, unknown>[])] : Object.values(tools)) as ExponentialTool<never, unknown>[];

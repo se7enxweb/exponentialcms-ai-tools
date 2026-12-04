@@ -21,17 +21,21 @@ the site's administrators decide which tools exist and every write is audited be
 npm install @exponentialcms/ai-tools @exponentialcms/query @exponentialcms/client
 ```
 
-## Read tools
+## 30-second quick start
 
 ```ts
-import { createClient, apiKey } from '@exponentialcms/client';
+import { apiKey, createClient } from '@exponentialcms/client';
 import { createContentTools } from '@exponentialcms/ai-tools';
 
-const client = createClient({ url: 'https://www.example.com', auth: apiKey(process.env.EXP_READ_KEY!) });
-const tools = createContentTools(client, { maxResults: 20, language: 'eng-GB' });
+const site = createClient({ url: 'https://www.example.com', auth: apiKey(process.env['EXP_READ_KEY'] ?? 'expk_missing') });
+const readTools = createContentTools(site, { maxResults: 20, language: 'eng-GB' });
 
-await tools.search.execute({ text: 'pasta', classes: ['ng_recipe'], limit: 5 });
+await readTools.search.execute({ text: 'pasta', classes: ['ng_recipe'], limit: 5 });
 ```
+
+No site at hand? `npm run build && npm run examples` runs 13 examples against a mock site and a mock tron.
+
+## Read tools
 
 | Tool (name) | Input | Answer |
 |---|---|---|
@@ -42,19 +46,21 @@ await tools.search.execute({ text: 'pasta', classes: ['ng_recipe'], limit: 5 });
 
 Every node answers `id remoteId name classIdentifier className published modified url urlAlias language location
 { id parentId }`; add fields of your classes with `extraSelection` (written by you, never by the model, and checked).
+Details: [docs/read-tools.md](docs/read-tools.md).
 
 ## Tron's tools
 
 ```ts
 import { createTronConnection, tronTools } from '@exponentialcms/ai-tools';
 
-const tron = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env.TRON_TOKEN! });
-const tools = await tronTools(tron);                                  // read-only tools
-const withWrites = await tronTools(tron, { allowWrite: true, include: (t) => t.name.startsWith('content_') });
+const connection = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '' });
+const readOnly = await tronTools(connection);                                       // read-only tools
+const withWrites = await tronTools(connection, { allowWrite: true, include: (t) => t.name.startsWith('content_') });
 ```
 
 A tool counts as a write unless tron marks it read-only (`readOnlyHint`); writes are left out unless you ask.
-The token is a credential of a real user: keep it on the server, never in a browser bundle.
+The token is a credential of a real user: keep it on the server, never in a browser bundle. Details:
+[docs/tron.md](docs/tron.md).
 
 ### Typed tool definitions
 
@@ -63,33 +69,38 @@ npx exponential-tron-types --url https://www.example.com/tron/mcp --token-file ~
 ```
 
 ```ts
-import type { TronToolInputs } from './tron-tools.js';
 import { createTronConnection, typedTronCaller } from '@exponentialcms/ai-tools';
 
-const call = typedTronCaller<TronToolInputs>(createTronConnection({ url, token }));
+interface TronToolInputs { api_graphql: { query: string } } // in your app: import type { TronToolInputs } from './tron-tools.js'
+const call = typedTronCaller<TronToolInputs>(createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '' }));
 await call('api_graphql', { query: '{ siteaccess { name } }' });        // checked against tron's schema
 ```
 
-The token comes from `--token-file` or `TRON_TOKEN`, never from the command line.
+The token comes from `--token-file` or `TRON_TOKEN`, never from the command line. Details:
+[docs/tron-types.md](docs/tron-types.md).
 
 ## Frameworks
 
 ```ts
-// Vercel AI SDK 5 (version: 4 for parameters instead of inputSchema)
 import { generateText, tool, jsonSchema } from 'ai';
-const result = await generateText({ model, tools: toVercelAiTools(tools, { tool, jsonSchema }), prompt });
+import { tool as lcTool } from '@langchain/core/tools';
+import { createTool } from '@mastra/core/tools';
+import { Agent } from '@mastra/core/agent';
+import { z } from 'zod';
+import { toLangChainTools, toMastraTools, toVercelAiTools, type ZodLike } from '@exponentialcms/ai-tools';
 
-// LangChain.js
-import { tool } from '@langchain/core/tools';
-const lcTools = toLangChainTools(tools, { tool });          // pass { tool, z } for a Zod schema
+// Vercel AI SDK 5 (version: 4 for parameters instead of inputSchema)
+const result = await generateText({ model, tools: toVercelAiTools(tools, { tool, jsonSchema }), prompt: 'Find recipes with lentils.' });
+
+// LangChain.js (pass { tool, z } for a Zod schema)
+const lcTools = toLangChainTools(tools, { tool: lcTool });
 
 // Mastra
-import { createTool } from '@mastra/core/tools';
-import { z } from 'zod';
-const agent = new Agent({ name: 'site', instructions, model, tools: toMastraTools(tools, { createTool, z }) });
+const agent = new Agent({ name: 'site', instructions, model, tools: toMastraTools(tools, { createTool, z: z as unknown as ZodLike }) });
 ```
 
-Each adapter takes the framework's own helper, so this package imports none of them.
+Each adapter takes the framework's own helper, so this package imports none of them. Details:
+[docs/frameworks.md](docs/frameworks.md).
 
 ## Safety
 
@@ -101,7 +112,53 @@ Each adapter takes the framework's own helper, so this package imports none of t
 - The tron connection talks https only (http for localhost), never follows redirects, and checks that each answer
   belongs to its request.
 
-See [docs/guide.md](docs/guide.md) for the whole guide.
+More: [docs/security.md](docs/security.md).
+
+## Features
+
+- Four read tools on the GraphQL client, with strict, bounded input schemas and compact answers.
+- Tron's audited tools as tools of this package, read-only unless you allow writes, narrowed with `include`.
+- Typed tool definitions of tron (`exponential-tron-types`, `typedTronCaller()`).
+- Adapters for the Vercel AI SDK (4 and 5), LangChain.js (JSON schema or Zod) and Mastra (both call styles).
+- `defineTool()`, `checkInput()`, `toZod()` and `compilePattern()` for tools of your own.
+- No runtime dependency; ESM and CommonJS; abort signals all the way to the site.
+
+## Compatibility
+
+| | Supported | Tested in CI |
+|---|---|---|
+| Node.js | 20.3 and later | 20, 22, 24 |
+| Bun, Deno 2, edge runtimes | current | no (standard Web APIs only) |
+| Browsers | not supported on purpose (keys and tokens) | |
+| Vercel AI SDK | 4 and 5 | with stand-ins of `tool` and `jsonSchema` |
+| LangChain.js | JSON schema or Zod | with a stand-in of `tool` |
+| Mastra | older and newer call styles | with a stand-in of `createTool` and real Zod 3 |
+| Exponential | 6.0 and later with the GraphQL API; tron with its HTTP transport | read tools against the demo image |
+
+## Documentation
+
+Start at **[docs/README.md](docs/README.md)**: reading paths for beginners, framework developers, operations and
+maintainers.
+
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md), [Guide](docs/guide.md) | the first hour; the package on one page |
+| [Installation](docs/installation.md), [Configuration](docs/configuration.md) | set-up; every option |
+| [API reference](docs/api-reference.md) | every export, generated from the source |
+| [Read tools](docs/read-tools.md), [Tron](docs/tron.md), [Typed tron tools](docs/tron-types.md), [Frameworks](docs/frameworks.md), [Schemas](docs/schemas.md) | deep dives |
+| [Authentication](docs/authentication.md), [Security](docs/security.md) | keys, tokens, the model |
+| [Errors and retries](docs/errors-and-retries.md), [Caching](docs/caching.md), [Performance](docs/performance.md) | running it well |
+| [Where agents run](docs/rendering-ssr-ssg-edge.md), [Languages](docs/i18n.md), [Testing](docs/testing.md) | |
+| [Troubleshooting](docs/troubleshooting.md), [FAQ](docs/faq.md), [Glossary](docs/glossary.md) | help |
+| [Exponential background](docs/exponential-background.md), [Upgrading](docs/upgrading.md), [Maintainers](docs/maintainers.md) | |
+| [Examples](examples/README.md) | 13 runnable programs |
+
+## Development
+
+```bash
+npm ci
+npm run lint && npm run typecheck && npm test && npm run build && npm run docs:check && npm run examples
+```
 
 ## License
 

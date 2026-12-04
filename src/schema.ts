@@ -10,6 +10,24 @@
 
 type SchemaType = 'object' | 'string' | 'integer' | 'number' | 'boolean' | 'array' | 'null';
 
+/**
+ * The JSON Schema subset the tools of this package describe their input with, and the subset MCP tools, the Vercel
+ * AI SDK and LangChain.js read: types (or a list of types), properties, required, items, enum, const, minimum,
+ * maximum, minLength, maxLength, minItems, maxItems, pattern, additionalProperties, oneOf, anyOf, description,
+ * default. Other keywords are ignored by `checkInput()` and `toZod()`.
+ *
+ * @example
+ * ```ts
+ * import type { JsonSchema } from '@exponentialcms/ai-tools';
+ *
+ * const schema: JsonSchema = {
+ *   type: 'object',
+ *   properties: { nodeId: { type: 'integer', minimum: 1, description: 'The node id' } },
+ *   required: ['nodeId'],
+ *   additionalProperties: false,
+ * };
+ * ```
+ */
 export interface JsonSchema {
   type?: SchemaType | SchemaType[];
   description?: string;
@@ -31,7 +49,19 @@ export interface JsonSchema {
   anyOf?: JsonSchema[];
 }
 
-/** The part of Zod that toZod() calls (zod 3 and 4 have it); typed loosely, so every Zod version fits. */
+/**
+ * The part of Zod that `toZod()` calls (`object`, `string`, `number`, `boolean`, `array`, `enum`, `union`, `literal`,
+ * `null`, `unknown`). Zod 3 and 4 both have it; the package imports no Zod, you pass yours.
+ *
+ * @example
+ * ```ts
+ * import { z } from 'zod';
+ * import { toZod, type ZodLike } from '@exponentialcms/ai-tools';
+ *
+ * const zod = z as unknown as ZodLike;
+ * const schema = toZod({ type: 'string', minLength: 1 }, zod);
+ * ```
+ */
 export type ZodLike = Record<'object' | 'string' | 'number' | 'boolean' | 'array' | 'enum' | 'union' | 'literal' | 'null' | 'unknown', (...args: never[]) => unknown>;
 
 type ZodCalls = Record<keyof ZodLike, (...args: unknown[]) => unknown>;
@@ -49,8 +79,22 @@ const MAX_PATTERN_INPUT = 10_000;
 const patterns = new Map<string, RegExp | null>();
 
 /**
- * The pattern as a RegExp, or null when it is not checked here: it does not compile in JavaScript (patterns written
- * for PHP: \A, \z, (?i)), it is long, or it nests quantifiers ((a+)+, (a|aa)*), the shape of catastrophic backtracking.
+ * The `pattern` of a schema as a JavaScript `RegExp` (with the `u` flag), or `null` when it is not checked on this
+ * side: not a string, longer than 500 characters, not valid in JavaScript (patterns written for PHP such as `\\A`,
+ * `\\z`, `(?i)`), or shaped for catastrophic backtracking (a group with an unbounded quantifier or an alternation,
+ * repeated without bound: `(a+)+`, `(a|aa)*`). Tron checks every input again with its own engine. Results are cached
+ * (up to 1000 patterns).
+ *
+ * @param pattern - The pattern of a schema.
+ *
+ * @example
+ * ```ts
+ * import { compilePattern } from '@exponentialcms/ai-tools';
+ *
+ * compilePattern('^[a-z_]+$'); // a RegExp
+ * compilePattern('(a+)+$');    // null: could backtrack for a long time
+ * compilePattern(undefined);   // null
+ * ```
  */
 export function compilePattern(pattern: unknown): RegExp | null {
   if (typeof pattern !== 'string') return null;
@@ -89,8 +133,24 @@ function literalValue(value: unknown): value is string | number | boolean | null
 }
 
 /**
- * A Zod schema of a JSON schema of the subset above. Unknown keywords are ignored, unknown types become z.unknown();
- * an object keeps keys it does not list (passthrough) unless additionalProperties is false.
+ * A Zod schema of a JSON schema of the subset: objects (strict with `additionalProperties: false`, else passthrough;
+ * properties not in `required` are optional), strings with lengths and a safe pattern, integers and numbers with
+ * ranges, booleans, null, arrays with item counts, enums, `const`, `oneOf`/`anyOf`, type lists, descriptions. Unknown
+ * types become `z.unknown()`.
+ *
+ * @param schema - The JSON schema.
+ * @param zod - Your `z`.
+ * @param depth - Used internally for recursion; leave it out.
+ * @throws RangeError when the schema is nested deeper than 32 levels.
+ *
+ * @example
+ * ```ts
+ * import { z } from 'zod';
+ * import { toZod, type ZodLike } from '@exponentialcms/ai-tools';
+ *
+ * const schema = toZod({ type: 'object', properties: { text: { type: 'string', minLength: 1 } }, required: ['text'] }, z as unknown as ZodLike) as z.ZodTypeAny;
+ * schema.safeParse({ text: 'pasta' }).success; // true
+ * ```
  */
 export function toZod(schema: JsonSchema, zod: ZodLike, depth = 0): unknown {
   const z = zod as unknown as ZodCalls;
@@ -163,9 +223,23 @@ export function toZod(schema: JsonSchema, zod: ZodLike, depth = 0): unknown {
 }
 
 /**
- * Checks a value against a schema of the subset (types, required, const, enums, ranges, lengths, patterns); returns
- * the problems, an empty list when it fits. Tools call it before they run, whatever framework called them, since a
- * model can send anything.
+ * Checks a value against a schema of the subset (types, required, const, enums, ranges, lengths, item counts, safe
+ * patterns, unknown keys under `additionalProperties: false`) and returns every problem as a line
+ * (`input.nodeId: at least 1`), or an empty list when the value fits. Every tool of this package calls it before it
+ * runs, since a model can send anything.
+ *
+ * @param schema - The schema.
+ * @param value - The value (the model's input).
+ * @param path - The name of the value in the messages (default `input`).
+ * @param depth - Used internally for recursion; leave it out.
+ *
+ * @example
+ * ```ts
+ * import { checkInput } from '@exponentialcms/ai-tools';
+ *
+ * checkInput({ type: 'object', properties: { nodeId: { type: 'integer', minimum: 1 } }, required: ['nodeId'] }, { nodeId: 0 });
+ * // ['input.nodeId: at least 1']
+ * ```
  */
 export function checkInput(schema: JsonSchema, value: unknown, path = 'input', depth = 0): string[] {
   if (depth > MAX_DEPTH) return [`${path}: nested too deeply`];
