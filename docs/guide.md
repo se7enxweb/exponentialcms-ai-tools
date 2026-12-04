@@ -1,0 +1,73 @@
+# Guide: AI agents on Exponential
+
+This guide shows how an agent built with the Vercel AI SDK, LangChain.js or Mastra reads an Exponential site through
+the read tools of this package, and how it uses the tools of Exponential Tron for everything else.
+
+## 1. Choose the path
+
+| You need | Use |
+|---|---|
+| an agent that answers questions from published content | `createContentTools()` on a client with a (public) read key |
+| content classes and their fields | `createContentTools()` with a signed-in read key (`exp_content_classes`) |
+| anything that changes the site, or the administration's tools (tickets, layouts, roles, INI) | tron: `tronTools()` |
+| compile-time checked calls of tron's tools from your own code | `exponential-tron-types` and `typedTronCaller()` |
+
+## 2. A read key
+
+Create a key in the administration (Setup > GraphQL, or `exp:graphql:keys`) with the scope `graphql:read`, limited to
+the siteaccess the agent reads. A public read key (`exp:graphql:keys --public`) is enough for published content.
+
+```ts
+const client = createClient({ url: 'https://www.example.com', siteaccess: 'site', auth: apiKey(process.env.EXP_READ_KEY!) });
+const tools = createContentTools(client, { maxResults: 20 });
+```
+
+Options: `language` (read in one language), `maxResults` (cap of lists, at most 100), `extraSelection` (fields of
+your classes, for example `... on ng_article { intro { text } }`), `prefix` (tool names; default `exp_`).
+
+## 3. Tron
+
+Tron's HTTP transport is off until the site opens it (`tron.ini [HTTPSettings] Enabled=true`, see tron's README).
+An administrator issues a token for the agent's user in Setup > tron; the agent sees only the tools that user may
+call, and every call is in tron's audit log.
+
+```ts
+const tron = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: () => readToken() });
+const tools = await tronTools(tron, { allowWrite: false });
+```
+
+- `allowWrite: true` includes tools that change something; restrict them with `include`.
+- `maxAnswerLength` (default 20 000) cuts long text answers; structured answers are passed as they are.
+- Errors: `TronError` with `status` (401 token, 403 not allowed or foreign origin, 404 transport off) and `code`
+  (JSON-RPC error).
+
+## 4. Typed tool definitions of tron
+
+```bash
+TRON_TOKEN=$(cat ~/.config/tron/agent.token) npx exponential-tron-types --url https://www.example.com/tron/mcp > src/tron-tools.ts
+```
+
+The file holds `interface TronToolInputs` (one key per tool, the input type from tron's JSON schema, the description
+as a doc comment) and `TRON_WRITE_TOOLS`. Write it again when tron's programs change; commit it with your code.
+
+## 5. Frameworks
+
+All three adapters take a record of tools (`createContentTools()`) or a list (`tronTools()`), and refuse two tools of
+one name. Combine them: `toVercelAiTools([...Object.values(contentTools), ...tronReadTools], { tool, jsonSchema })`.
+
+- **Vercel AI SDK**: `toVercelAiTools(tools, { tool, jsonSchema })`; version 5 writes `inputSchema`, `version: 4`
+  writes `parameters`. The abort signal of the SDK reaches the request.
+- **LangChain.js**: `toLangChainTools(tools, { tool })` passes the JSON schema; give `z` for versions that want Zod.
+  Answers are JSON text.
+- **Mastra**: `toMastraTools(tools, { createTool, z })`. The input is read from `{ context }` or from the first
+  argument, so both call styles of Mastra work; a tool input with a field named `context` is read as the input itself.
+
+## 6. Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| `ToolInputError` | the model sent something the schema refuses; the message lists each problem |
+| `INTROSPECTION_DISABLED` from `exp_content_classes` | the key is anonymous or public; content classes need a signed-in key |
+| `TronError` 401 | the token is missing, unknown, expired or revoked |
+| `TronError` 403 | the user lacks `tron/use`, or the request carried a foreign `Origin` |
+| empty tool list from `tronTools()` | every tool of the user is a write; pass `allowWrite: true` if you mean it |

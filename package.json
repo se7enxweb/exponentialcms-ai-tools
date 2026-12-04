@@ -1,0 +1,85 @@
+{
+  "name": "@exponentialcms/ai-tools",
+  "version": "1.0.0",
+  "description": "Typed tools for AI agents on the Exponential CMS: read tools on the GraphQL client, the audited tools of Exponential Tron (MCP), their input types, and adapters for the Vercel AI SDK, LangChain.js and Mastra.",
+  "keywords": [
+    "exponential",
+    "exponential-cms",
+    "ai",
+    "agents",
+    "tools",
+    "mcp",
+    "tron",
+    "vercel-ai-sdk",
+    "langchain",
+    "mastra",
+    "typescript"
+  ],
+  "homepage": "https://github.com/se7enxweb/exponentialcms-ai-tools#readme",
+  "bugs": "https://github.com/se7enxweb/exponentialcms-ai-tools/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/se7enxweb/exponentialcms-ai-tools.git"
+  },
+  "license": "GPL-2.0-or-later",
+  "author": "Exponential Foundation and 7x <info@se7enx.com>",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "bin": {
+    "exponential-tron-types": "bin/exponential-tron-types.mjs"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "bin",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.3"
+  },
+  "scripts": {
+    "build": "node scripts/clean.mjs dist && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node scripts/cjs-package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "pretest": "node scripts/clean.mjs build-test && tsc -p tsconfig.test.json",
+    "test": "node scripts/run-tests.mjs build-test/test",
+    "test:contract": "node scripts/clean.mjs build-test && tsc -p tsconfig.test.json && node scripts/run-tests.mjs build-test/contract",
+    "prepare": "npm run build",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@exponentialcms/query": "^1.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#95b848d09f22537d5807a0f4d0eadeb5e4b1cb5c",
+    "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#c1bdfbd3d2100d5549e505ffa14da43674366d6c",
+    "@types/node": "^20.19.43",
+    "eslint": "^10.16.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "zod": "^3.25.0"
+  }
+}
