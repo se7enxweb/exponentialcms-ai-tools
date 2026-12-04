@@ -62,7 +62,8 @@ test('the connection signs in, initializes once and pages through the tools', as
   await connection.listTools();
   assert.equal(s.seen.filter((x) => x.body.method === 'initialize').length, 1);
   assert.equal(s.seen[0]?.headers['Authorization'], 'Bearer tok');
-  assert.equal(s.seen[0]?.headers['MCP-Protocol-Version'], '2025-11-25');
+  assert.equal(s.seen[0]?.headers['MCP-Protocol-Version'], undefined);
+  assert.equal(s.seen[1]?.headers['MCP-Protocol-Version'], '2025-11-25');
 });
 
 test('the connection refuses unsafe settings and wrong answers', async () => {
@@ -78,9 +79,9 @@ test('the connection refuses unsafe settings and wrong answers', async () => {
   await assert.rejects(createTronConnection({ url: 'https://s/mcp', token: 't', fetch: other.fetch }).initialize(), /another request/);
   const notJson = server(() => ({ raw: '<html>' }));
   await assert.rejects(createTronConnection({ url: 'https://s/mcp', token: 't', fetch: notJson.fetch }).initialize(), /not JSON/);
-  const rpcError = server((b) => (b.method === 'initialize' ? { result: { protocolVersion: 'x' } } : { error: { code: -32602, message: 'bad' } }));
+  const rpcError = server((b) => (b.method === 'initialize' ? { result: { protocolVersion: '2025-11-25' } } : { error: { code: -32602, message: 'bad' } }));
   await assert.rejects(createTronConnection({ url: 'https://s/mcp', token: 't', fetch: rpcError.fetch }).callTool('x', {}), (e: unknown) => e instanceof TronError && e.code === -32602);
-  const endless = server((b) => (b.method === 'initialize' ? { result: { protocolVersion: 'x' } } : { result: { tools: [], nextCursor: String(Math.random()) } }));
+  const endless = server((b) => (b.method === 'initialize' ? { result: { protocolVersion: '2025-11-25' } } : { result: { tools: [], nextCursor: String(Math.random()) } }));
   await assert.rejects(createTronConnection({ url: 'https://s/mcp', token: 't', fetch: endless.fetch }).listTools(), /more than 100 pages/);
   const down = async (): Promise<Response> => {
     throw new Error('ECONNREFUSED');
@@ -150,9 +151,54 @@ test('the adapters hand the tools to the frameworks', async () => {
   assert.equal((lcZod[0]?.fields.schema as z.ZodTypeAny).safeParse({}).success, true);
   const mastra = toMastraTools(tools, { createTool: (d) => d, z });
   const m = mastra['exp_search'] as { execute: (...a: unknown[]) => Promise<unknown>; inputSchema: z.ZodTypeAny };
-  assert.deepEqual(await m.execute({ context: { text: 'x' } }), { totalCount: 0, nodes: [] });
+  assert.deepEqual(await m.execute({ context: { text: 'x' }, runtimeContext: {} }), { totalCount: 0, nodes: [] });
   assert.deepEqual(await m.execute({ text: 'x' }, {}), { totalCount: 0, nodes: [] });
   assert.equal(m.inputSchema.safeParse({}).success, false);
-  await assert.rejects(m.execute({ context: {} }), /required/);
+  await assert.rejects(m.execute({ context: {}, mastra: {} }), /required/);
   assert.throws(() => toVercelAiTools([tools.search, tools.search], { tool: (d) => d, jsonSchema: (s) => s }), /two tools/);
+});
+
+test('review: the protocol version is negotiated and sent afterwards', async () => {
+  const s = server((b) => (b.method === 'initialize' ? { result: { protocolVersion: '2025-06-18' } } : { result: { tools: [] } }));
+  const c = createTronConnection({ url: 'https://s/mcp', token: 't', fetch: s.fetch });
+  await c.listTools();
+  assert.equal(s.seen[1]?.headers['MCP-Protocol-Version'], '2025-06-18');
+  const old = server(() => ({ result: { protocolVersion: '2024-11-05' } }));
+  await assert.rejects(createTronConnection({ url: 'https://s/mcp', token: 't', fetch: old.fetch }).initialize(), /speaks protocol 2024-11-05/);
+});
+
+test('review: malformed answers are TronErrors, not TypeErrors', async () => {
+  const nullBody = server(() => ({ raw: 'null' }));
+  await assert.rejects(createTronConnection({ url: 'https://s/mcp', token: 't', fetch: nullBody.fetch }).initialize(), TronError);
+  assert.equal(tronAnswer({} as never), '');
+  assert.equal(tronAnswer({ content: [{ type: 'text' }] } as never), '');
+  const big = { rows: Array.from({ length: 100 }, (_, i) => ({ i, text: 'x'.repeat(50) })) };
+  const cutAnswer = tronAnswer({ content: [], structuredContent: big }, 500);
+  assert.equal(typeof cutAnswer, 'string');
+  assert.match(String(cutAnswer), /\[cut at 500 characters\]$/);
+});
+
+test('review: tron texts and values cannot inject code into the generated types', () => {
+  const evil: TronToolInfo[] = [
+    {
+      name: 'evil_tool',
+      description: 'a b */ console.log(1) /*',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          x: { enum: [['x;\n}\nconsole.log("pwned");\nexport interface Y {\n  b'], 1, Number.POSITIVE_INFINITY, null, true] } as never,
+          y: { const: 'c"d' },
+          z: { description: { toString: () => '*/ alert(1)' } } as never,
+        },
+        required: 'x' as never,
+      },
+      annotations: { readOnlyHint: true },
+    },
+  ];
+  const source = tronToolTypes(evil);
+  assert.ok(!/^\s*console\.log/m.test(source), source);
+  assert.ok(!source.includes('alert(1)'));
+  assert.match(source, /"x"\?: unknown \| 1 \| number \| null \| true;/);
+  assert.match(source, /"y"\?: "c\\"d";/);
+  assert.ok(!source.includes(' '));
 });

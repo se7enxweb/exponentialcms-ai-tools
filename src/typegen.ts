@@ -18,24 +18,41 @@ function quote(text: string): string {
   return JSON.stringify(text);
 }
 
-/** A doc comment that cannot be closed early by the text it holds. */
-function comment(text: string | undefined, indent: string): string {
-  if (!text) return '';
-  const safe = text.replace(/\*\//g, '*\\/').replace(/\r?\n/g, ' ').slice(0, 500);
+/** A doc comment that cannot be closed early by the text it holds; anything but a string gives none. */
+function comment(text: unknown, indent: string): string {
+  if (typeof text !== 'string' || !text) return '';
+  // eslint-disable-next-line no-control-regex -- line breaks and controls would leave the comment line
+  const safe = text.replace(/\*\//g, '*\\/').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').slice(0, 500);
   return `${indent}/** ${safe} */\n`;
 }
 
-/** The TypeScript type of a JSON schema of the subset tron writes. */
+/** A literal type of a JSON value: strings quoted, finite numbers, booleans, null; anything else is unknown. */
+function literalType(value: unknown): string {
+  if (typeof value === 'string') return quote(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? JSON.stringify(value) : 'number';
+  if (typeof value === 'boolean' || value === null) return JSON.stringify(value);
+  return 'unknown';
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const TYPES = new Set(['string', 'integer', 'number', 'boolean', 'null', 'array', 'object']);
+
+/** The TypeScript type of a JSON schema of the subset tron writes; every value from the schema is checked or quoted. */
 export function schemaToType(schema: JsonSchema | undefined, indent = '', depth = 0): string {
-  if (!schema || depth > MAX_DEPTH) return 'unknown';
-  const variants = schema.oneOf ?? schema.anyOf;
+  if (!isObject(schema) || depth > MAX_DEPTH) return 'unknown';
+  const variants = Array.isArray(schema.oneOf) ? schema.oneOf : Array.isArray(schema.anyOf) ? schema.anyOf : undefined;
   if (variants && variants.length > 0) {
     return variants.map((v) => schemaToType(v, indent, depth + 1)).join(' | ');
   }
-  if (schema.enum && schema.enum.length > 0) {
-    return schema.enum.map((v) => (typeof v === 'string' ? quote(v) : String(v))).join(' | ');
+  if (schema.const !== undefined) return literalType(schema.const);
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+    return [...new Set(schema.enum.map(literalType))].join(' | ');
   }
-  const types = Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : [];
+  const raw = Array.isArray(schema.type) ? schema.type : schema.type !== undefined ? [schema.type] : isObject(schema.properties) ? ['object'] : [];
+  const types = raw.filter((t): t is NonNullable<JsonSchema['type']> & string => typeof t === 'string' && TYPES.has(t));
   if (types.length > 1) {
     return types.map((t) => schemaToType({ ...schema, type: t }, indent, depth + 1)).join(' | ');
   }
@@ -50,16 +67,17 @@ export function schemaToType(schema: JsonSchema | undefined, indent = '', depth 
     case 'null':
       return 'null';
     case 'array': {
-      const item = schemaToType(schema.items, indent, depth + 1);
+      const item = schemaToType(schema.items as JsonSchema | undefined, indent, depth + 1);
       return /[|&]/.test(item) ? `(${item})[]` : `${item}[]`;
     }
     case 'object': {
-      const props = Object.entries(schema.properties ?? {});
+      const props = Object.entries(isObject(schema.properties) ? schema.properties : {});
       if (props.length === 0) return 'Record<string, unknown>';
-      const required = new Set(schema.required ?? []);
+      const required = new Set(Array.isArray(schema.required) ? schema.required.filter((k) => typeof k === 'string') : []);
       const inner = `${indent}  `;
       const lines = props.map(
-        ([key, prop]) => `${comment(prop.description, inner)}${inner}${quote(key)}${required.has(key) ? '' : '?'}: ${schemaToType(prop, inner, depth + 1)};`,
+        ([key, prop]) =>
+          `${comment(isObject(prop) ? prop['description'] : undefined, inner)}${inner}${quote(key)}${required.has(key) ? '' : '?'}: ${schemaToType(prop as JsonSchema, inner, depth + 1)};`,
       );
       return `{\n${lines.join('\n')}\n${indent}}`;
     }

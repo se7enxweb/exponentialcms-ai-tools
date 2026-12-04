@@ -18,3 +18,12 @@ test('get_node, list_children and search answer on the server', { skip }, async 
   const found = await tools.search.execute({ text: 'the', limit: 2 });
   assert.ok(found.nodes.length <= 2);
 });
+
+const key = process.env['EXPONENTIAL_CONTRACT_KEY'];
+
+test('content_classes answers with a signed-in key', { skip: url && key ? false : 'EXPONENTIAL_CONTRACT_URL and EXPONENTIAL_CONTRACT_KEY are not set' }, async () => {
+  const { apiKey } = await import('@exponentialcms/client');
+  const tools = createContentTools(createClient({ url: url ?? '', auth: apiKey(key ?? '') }));
+  const answer = await tools.content_classes.execute({});
+  assert.ok(answer.classes.length > 0);
+});

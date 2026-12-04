@@ -86,16 +86,24 @@ export interface MastraHelpers<TTool> {
   createTool: (definition: { id: string; description: string; inputSchema: unknown; execute: (...args: unknown[]) => Promise<unknown> }) => TTool;
   /** Zod (Mastra's schemas are Zod). */
   z: ZodLike;
+  /**
+   * How Mastra hands over the input: `context` (older Mastra: execute({ context, runtimeContext, ... })), `input`
+   * (newer Mastra: execute(inputData, context)), or `auto` (default): `context` only when the first argument carries
+   * one of Mastra's own keys (runtimeContext, mastra, tracingContext, writer) next to it.
+   */
+  callStyle?: 'auto' | 'context' | 'input';
 }
 
-/**
- * The input of a Mastra tool call: Mastra versions pass it as `{ context }` (the input) or as the first argument
- * itself; both are read.
- */
-function mastraInput(args: unknown[]): { input: unknown; signal: AbortSignal | undefined } {
+const MASTRA_KEYS = ['runtimeContext', 'mastra', 'tracingContext', 'writer'];
+
+/** The input and abort signal of a Mastra tool call. */
+export function mastraInput(args: unknown[], style: 'auto' | 'context' | 'input' = 'auto'): { input: unknown; signal: AbortSignal | undefined } {
   const first = args[0] as { context?: unknown; abortSignal?: AbortSignal } | undefined;
   const second = args[1] as { abortSignal?: AbortSignal } | undefined;
-  if (first && typeof first === 'object' && 'context' in first && first.context && typeof first.context === 'object') {
+  const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+  const contextStyle =
+    style === 'context' || (style === 'auto' && isObject(first) && isObject(first.context) && MASTRA_KEYS.some((k) => k in first));
+  if (contextStyle && isObject(first)) {
     return { input: first.context, signal: first.abortSignal ?? second?.abortSignal };
   }
   return { input: first, signal: second?.abortSignal };
@@ -110,7 +118,7 @@ export function toMastraTools<TTool>(tools: ToolSet, helpers: MastraHelpers<TToo
       description: t.description,
       inputSchema: toZod(t.inputSchema, helpers.z),
       execute: async (...args: unknown[]) => {
-        const { input, signal } = mastraInput(args);
+        const { input, signal } = mastraInput(args, helpers.callStyle);
         return run(t, input, signal);
       },
     });

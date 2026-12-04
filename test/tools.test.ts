@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { createClient } from '@exponentialcms/client';
-import { checkInput, createContentTools, toZod, ToolInputError, type JsonSchema, type ToolClient } from '../src/index.js';
+import { checkInput, compilePattern, createContentTools, toZod, ToolInputError, VERSION, type JsonSchema, type ToolClient } from '../src/index.js';
 
 // compile-time: the real client fits the tools
 const realClient: ToolClient = createClient({ url: 'https://example.invalid' });
@@ -105,4 +105,38 @@ test('content_classes and the options are checked', async () => {
   assert.throws(() => createContentTools(client, { prefix: 'a-b' }), /prefix/);
   assert.throws(() => createContentTools(client, { maxResults: Number.NaN }), /maxResults/);
   for (const t of Object.values(tools)) assert.equal(t.write, false);
+});
+
+test('review: patterns that could backtrack or do not compile are left to the server', () => {
+  const start = Date.now();
+  assert.deepEqual(checkInput({ type: 'string', pattern: '^(a+)+$' }, `${'a'.repeat(40)}!`), []);
+  assert.ok(Date.now() - start < 500);
+  assert.equal(compilePattern('^(a|aa)*$'), null);
+  assert.equal(compilePattern('\\A[a-z]+\\z'), null);
+  assert.ok(compilePattern('^\\d{4}(-\\d{2})?$'));
+  assert.deepEqual(checkInput({ type: 'string', pattern: '\\A[a-z]+\\z' }, 'abc'), []);
+  // a string of the wrong length is not tested against the pattern at all
+  assert.deepEqual(checkInput({ type: 'string', maxLength: 3, pattern: '^a+$' }, 'bbbb'), ['input: at most 3 characters']);
+  assert.ok(toZod({ type: 'string', pattern: '\\A[a-z]+\\z' }, z));
+});
+
+test('review: const, implicit object schemas, and Zod keeping unlisted keys', () => {
+  assert.deepEqual(checkInput({ const: 'a' }, 'b'), ['input: must be "a"']);
+  assert.deepEqual(checkInput({ properties: { a: { type: 'string' } }, required: ['a'] }, {}), ['input.a: required']);
+  const loose = toZod({ type: 'object', properties: { tool: { type: 'string' }, arguments: { type: 'object' } }, required: ['tool'] }, z) as z.ZodTypeAny;
+  assert.deepEqual(loose.parse({ tool: 't', arguments: { nodeId: 2 }, extra: 1 }), { tool: 't', arguments: { nodeId: 2 }, extra: 1 });
+  assert.equal((toZod({ const: 3 }, z) as z.ZodTypeAny).safeParse(3).success, true);
+});
+
+test('review: tool inputs are bounded', async () => {
+  const tools = createContentTools(fake({}));
+  await assert.rejects(tools.search.execute({ text: '   ' }), /does not match/);
+  await assert.rejects(tools.search.execute({ text: 'x', publishedAfter: '2026-01-01junk' }), /does not match/);
+  await assert.rejects(tools.get_node.execute({ nodeId: 2 ** 31 }), /at most/);
+});
+
+test('VERSION follows package.json', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
+  assert.equal(VERSION, pkg.version);
 });

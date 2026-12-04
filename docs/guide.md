@@ -59,8 +59,9 @@ one name. Combine them: `toVercelAiTools([...Object.values(contentTools), ...tro
   writes `parameters`. The abort signal of the SDK reaches the request.
 - **LangChain.js**: `toLangChainTools(tools, { tool })` passes the JSON schema; give `z` for versions that want Zod.
   Answers are JSON text.
-- **Mastra**: `toMastraTools(tools, { createTool, z })`. The input is read from `{ context }` or from the first
-  argument, so both call styles of Mastra work; a tool input with a field named `context` is read as the input itself.
+- **Mastra**: `toMastraTools(tools, { createTool, z, callStyle })`. With `callStyle: 'auto'` (default) the input is
+  read from `{ context }` when Mastra's own keys (runtimeContext, mastra ...) are next to it, else from the first
+  argument; set `'context'` or `'input'` to fix the style.
 
 ## 6. Troubleshooting
 
@@ -71,3 +72,11 @@ one name. Combine them: `toVercelAiTools([...Object.values(contentTools), ...tro
 | `TronError` 401 | the token is missing, unknown, expired or revoked |
 | `TronError` 403 | the user lacks `tron/use`, or the request carried a foreign `Origin` |
 | empty tool list from `tronTools()` | every tool of the user is a write; pass `allowWrite: true` if you mean it |
+
+## 7. How schemas from tron are read
+
+Tron writes its schemas for PHP. A `pattern` that JavaScript cannot compile, or one that nests unbounded
+quantifiers (`(a+)+`, the shape of catastrophic backtracking), is not checked on this side: tron checks every input
+again with its own engine. Strings longer than 10 000 characters are never tested against a pattern. Objects keep keys
+their schema does not list unless it says `additionalProperties: false`. The protocol version is negotiated in
+`initialize` (2025-11-25, 2025-06-18 or 2025-03-26) and sent on every later request.

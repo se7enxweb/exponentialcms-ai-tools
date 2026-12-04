@@ -7,4 +7,6 @@
 - Added: `createTronConnection()` and `tronTools()`: the tools of Exponential Tron over its HTTP transport, writes left
   out unless asked; `tronAnswer()`.
 - Added: `exponential-tron-types` and `tronToolTypes()`, `typedTronCaller()`: TypeScript input types of tron's tools.
-- Added: `toVercelAiTools()`, `toLangChainTools()`, `toMastraTools()`; `toZod()` and `checkInput()` for the JSON schema subset.
+- Added: `toVercelAiTools()`, `toLangChainTools()`, `toMastraTools()` (with `callStyle`); `toZod()`, `checkInput()` and
+  `compilePattern()` for the JSON schema subset (const, patterns that cannot backtrack or that compile only in PHP left
+  to the server); the tron protocol version negotiated.

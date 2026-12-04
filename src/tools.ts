@@ -115,6 +115,8 @@ export interface ContentTools {
 }
 
 const IDENTIFIER = { type: 'string', pattern: '^[A-Za-z0-9_]{1,100}$' } as const satisfies JsonSchema;
+/** The largest GraphQL Int. */
+const INT_MAX = 2_147_483_647;
 const SORT = { priority: 'PRIORITY', published: 'PUBLISHED', modified: 'MODIFIED', name: 'NAME' } as const;
 
 /**
@@ -139,7 +141,7 @@ export function createContentTools(client: ToolClient, options: ContentToolsOpti
     inputSchema: {
       type: 'object',
       properties: {
-        nodeId: { type: 'integer', minimum: 1, description: 'The node (location) id' },
+        nodeId: { type: 'integer', minimum: 1, maximum: INT_MAX, description: 'The node (location) id' },
         urlAlias: { type: 'string', maxLength: 500, description: 'The URL alias, e.g. "about/company"' },
         remoteId: { type: 'string', maxLength: 100, pattern: '^[A-Za-z0-9_.:-]+$', description: 'The remote id of the location' },
       },
@@ -163,7 +165,7 @@ export function createContentTools(client: ToolClient, options: ContentToolsOpti
     inputSchema: {
       type: 'object',
       properties: {
-        parentId: { type: 'integer', minimum: 1, description: 'The node id to list below' },
+        parentId: { type: 'integer', minimum: 1, maximum: INT_MAX, description: 'The node id to list below' },
         classes: { type: 'array', items: IDENTIFIER, maxItems: 20, description: 'Content class identifiers' },
         depth: { type: 'integer', minimum: 1, maximum: 5, description: '1 (default): the children; more: the subtree' },
         limit: limitSchema,
@@ -199,10 +201,10 @@ export function createContentTools(client: ToolClient, options: ContentToolsOpti
     inputSchema: {
       type: 'object',
       properties: {
-        text: { type: 'string', minLength: 1, maxLength: 200, description: 'The words to look for' },
+        text: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S', description: 'The words to look for' },
         classes: { type: 'array', items: IDENTIFIER, maxItems: 20 },
-        subtree: { type: 'array', items: { type: 'integer', minimum: 1 }, maxItems: 20, description: 'Only content below these node ids' },
-        publishedAfter: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}', description: 'ISO 8601 date, e.g. 2026-01-31' },
+        subtree: { type: 'array', items: { type: 'integer', minimum: 1, maximum: INT_MAX }, maxItems: 20, description: 'Only content below these node ids' },
+        publishedAfter: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2})?(Z|[+-]\\d{2}:\\d{2})?)?$', description: 'ISO 8601 date, e.g. 2026-01-31' },
         limit: limitSchema,
         offset: { type: 'integer', minimum: 0, maximum: 10_000 },
       },
