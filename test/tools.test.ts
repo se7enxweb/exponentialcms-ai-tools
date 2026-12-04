@@ -140,3 +140,9 @@ test('VERSION follows package.json', async () => {
   const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
   assert.equal(VERSION, pkg.version);
 });
+
+test('toolList takes the record of createContentTools()', async () => {
+  const { toolList } = await import('../src/index.js');
+  const list = toolList(createContentTools(fake({})));
+  assert.deepEqual(list.map((t) => t.name).sort(), ['exp_content_classes', 'exp_get_node', 'exp_list_children', 'exp_search']);
+});

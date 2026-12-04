@@ -253,6 +253,7 @@ export function createContentTools(client: ToolClient, options: ContentToolsOpti
 }
 
 /** The tools of a record as a list (for the adapters). */
-export function toolList(tools: Record<string, ExponentialTool<never, unknown>> | ExponentialTool<never, unknown>[]): ExponentialTool<never, unknown>[] {
-  return Array.isArray(tools) ? tools : Object.values(tools);
+export function toolList(tools: readonly ExponentialTool<never, unknown>[] | object): ExponentialTool<never, unknown>[] {
+  // a record of tools (createContentTools(): an interface without an index signature) or a list (tronTools())
+  return (Array.isArray(tools) ? [...(tools as readonly ExponentialTool<never, unknown>[])] : Object.values(tools)) as ExponentialTool<never, unknown>[];
 }
