@@ -92,7 +92,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#95b848d09f22537d5807a0f4d0eadeb5e4b1cb5c",
+    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#33e7880b78b978366a4197ec7fde26252299e6f7",
     "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#c1bdfbd3d2100d5549e505ffa14da43674366d6c",
     "@types/node": "20.19.43",
     "eslint": "10.16.0",
