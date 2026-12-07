@@ -57,7 +57,9 @@ const connection = createTronConnection({ url: 'https://www.example.com/tron/mcp
 const readOnly = await tronTools(connection, { allowWrite: false });
 ```
 
-- `allowWrite: true` includes tools that change something; restrict them with `include`.
+- Writes are off twice over: a connection calls tools that change something only when created with
+  `allowWrite: true`, and `tronTools()` offers them only with its own `allowWrite: true` (which needs the
+  connection's). Restrict them with `include`.
 - `maxAnswerLength` (default 20 000) cuts long answers; a structured answer is passed as it is when its JSON fits,
   and as cut JSON text when it does not.
 - Errors: `TronError` with `status` (401 token, 403 not allowed or foreign origin, 404 transport off) and `code`

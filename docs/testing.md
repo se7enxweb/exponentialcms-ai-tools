@@ -45,7 +45,8 @@ The read tools' operation names are `ExponentialNode`, `ExponentialChildren`, `E
 - **Input checking**: call each tool with input a model might send wrongly (missing keys, numbers as strings, extra
   keys) and expect `ToolInputError` with readable `problems`.
 - **Values as variables**: assert that the query text holds none of the model's values (`site.requests[0].query`).
-- **Writes**: assert that `tronTools(connection)` without `allowWrite` holds no write tool, and that your `include`
+- **Writes**: assert that `tronTools(connection)` without `allowWrite` holds no write tool, that
+  `connection.callTool()` of a write tool is refused on a connection without `allowWrite`, and that your `include`
   lets through exactly the tools you mean.
 - **Answers**: assert the size of what reaches the model (`maxResults`, `maxAnswerLength`).
 - **Errors**: a 401 from tron, an unknown tool, a tool answer with `isError`, a site that is down.

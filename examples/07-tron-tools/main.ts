@@ -1,4 +1,4 @@
-// tron's tools as tools of this package: writes left out unless asked, input checked, answers bounded.
+// tron's tools as tools of this package: writes neither offered nor called unless allowWrite, input checked, answers bounded.
 import assert from 'node:assert/strict';
 import { createTronConnection, isTronWriteTool, tronAnswer, tronTools, TronError, ToolInputError, type TronCallResult, type TronToolInfo, type TronToolsOptions } from '@exponentialcms/ai-tools';
 import { demoTronTools, mockTron } from '../_mock/tron.js';
@@ -13,9 +13,14 @@ show(readOnly.map((t) => t.name));
 assert.deepEqual(readOnly.map((t) => t.name), ['content_node_read', 'api_graphql']);
 assert.ok(readOnly.every((t) => !t.write));
 
-// writes only when you ask, and best narrowed down with include
+// a write tool is refused, offered or called, unless allowWrite is set
+await assert.rejects(tronTools(connection, { allowWrite: true }), TypeError);
+await assert.rejects(connection.callTool('ticket_create', { title: 'x', priority: 'low' }), (e) => e instanceof TronError && /changes something/.test(e.message));
+
+// writes only when you ask, on the connection and on tronTools(), and best narrowed down with include
+const writing = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: 'tron_agent_token', fetch: tron.fetch, allowWrite: true });
 const options: TronToolsOptions = { allowWrite: true, include: (t: TronToolInfo) => t.name.startsWith('ticket_') || t.annotations?.readOnlyHint === true, maxAnswerLength: 200 };
-const withTickets = await tronTools(connection, options);
+const withTickets = await tronTools(writing, options);
 assert.deepEqual(withTickets.map((t) => [t.name, t.write]), [['content_node_read', false], ['api_graphql', false], ['ticket_create', true]]);
 
 // input is checked against tron's own schema before the call

@@ -92,7 +92,10 @@ import { createTronConnection, tronTools } from '@exponentialcms/ai-tools';
 
 const connection = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '' });
 const readOnly = await tronTools(connection);                                       // read-only tools only
-const tickets = await tronTools(connection, { allowWrite: true, include: (t) => t.name === 'ticket_create' });
+
+// writes: allowWrite on the connection (it calls them) and on tronTools() (it offers them)
+const writer = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '', allowWrite: true });
+const tickets = await tronTools(writer, { allowWrite: true, include: (t) => t.name === 'ticket_create' });
 ```
 
 Details: [tron.md](tron.md).

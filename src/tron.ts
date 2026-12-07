@@ -7,6 +7,11 @@
  *   const tron = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env.TRON_TOKEN! });
  *   const tools = await tronTools(tron);                       // read tools only, unless allowWrite
  *
+ * Writes are off twice over: a connection refuses to call a tool that changes something unless it was created with
+ * `allowWrite: true`, and `tronTools()` offers such tools only with its own `allowWrite: true` (which needs the
+ * connection's). A tool is a write unless tron marks it read-only (`annotations.readOnlyHint`); a tool tron does not
+ * list counts as a write.
+ *
  * Server side only: the token is a credential of a user. Never send it to a browser.
  */
 
@@ -131,11 +136,17 @@ export interface TronConnectionOptions {
   timeoutMs?: number;
   /** The client name tron's audit log shows (default exponentialcms-ai-tools). */
   clientName?: string;
+  /**
+   * Let `callTool()` run tools that change something (default false). Without it a call of a write tool (any tool
+   * tron does not mark read-only, or does not list) is refused with a `TronError` before anything is sent to it.
+   */
+  allowWrite?: boolean;
 }
 
 /**
  * A connection to tron's HTTP transport: `initialize()` (once; again after a failure), `listTools()` (every page)
- * and `callTool()`.
+ * and `callTool()`. `callTool()` runs a tool that changes something only when the connection was created with
+ * `allowWrite: true`; `allowWrite` tells which.
  *
  * @example
  * ```ts
@@ -150,6 +161,8 @@ export interface TronConnection {
   initialize(): Promise<{ protocolVersion: string; serverInfo?: { name: string; version: string } }>;
   listTools(signal?: AbortSignal): Promise<TronToolInfo[]>;
   callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<TronCallResult>;
+  /** Whether `callTool()` may run tools that change something (`TronConnectionOptions.allowWrite`). */
+  readonly allowWrite?: boolean;
 }
 
 const MAX_TOOL_PAGES = 100;
@@ -176,6 +189,10 @@ function checkUrl(raw: string): string {
  * `POST`). Every call runs as the user of the token, under that user's roles and policies, and is audited by tron.
  * Server side only: the token is a credential of a user.
  *
+ * Without `allowWrite: true` the connection calls read-only tools only: `callTool()` looks the tool up in tron's
+ * list (listing the tools once when it has not seen them yet) and refuses a tool that changes something, or that
+ * tron does not list, with a `TronError` before the call is sent.
+ *
  * @param options - See `TronConnectionOptions`.
  * @throws TypeError for a URL that is not `https` (except localhost) or that carries credentials.
  *
@@ -194,6 +211,9 @@ export function createTronConnection(options: TronConnectionOptions): TronConnec
   let nextId = 1;
   let initialized: Promise<{ protocolVersion: string }> | undefined;
   let negotiated: string | undefined;
+  const allowWrite = options.allowWrite === true;
+  // what tron listed last, by name: callTool() looks up here whether a tool changes something
+  const listed = new Map<string, TronToolInfo>();
 
   async function rpc<T>(method: string, params: Record<string, unknown> | undefined, signal?: AbortSignal): Promise<T> {
     const token = typeof options.token === 'function' ? await options.token() : options.token;
@@ -216,10 +236,15 @@ export function createTronConnection(options: TronConnectionOptions): TronConnec
         },
         body: JSON.stringify({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) }),
         signal: combined,
-        redirect: 'error',
+        // never followed: a redirect would carry the token to another address. 'manual' (not 'error', which workerd
+        // refuses) answers the redirect itself, refused below
+        redirect: 'manual',
       });
     } catch (error) {
       throw new TronError(`tron could not be reached: ${error instanceof Error ? error.message : String(error)}`, undefined, undefined);
+    }
+    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+      throw new TronError(`tron could not be reached: ${method} was answered with a redirect, which is refused (use the final URL)`, undefined, undefined);
     }
     const text = await response.text();
     if (!response.ok) {
@@ -274,15 +299,33 @@ export function createTronConnection(options: TronConnectionOptions): TronConnec
       for (let page = 0; page < MAX_TOOL_PAGES; page++) {
         const result = await rpc<{ tools: TronToolInfo[]; nextCursor?: string }>('tools/list', cursor ? { cursor } : undefined, signal);
         tools.push(...(Array.isArray(result.tools) ? result.tools : []));
-        if (!result.nextCursor || result.nextCursor === cursor) return tools;
+        if (!result.nextCursor || result.nextCursor === cursor) {
+          listed.clear();
+          for (const tool of tools) if (tool && typeof tool.name === 'string') listed.set(tool.name, tool);
+          return tools;
+        }
         cursor = result.nextCursor;
       }
       throw new TronError(`tron listed more than ${MAX_TOOL_PAGES} pages of tools`, undefined, undefined);
     },
     async callTool(name, args, signal) {
       await connection.initialize();
+      if (!allowWrite) {
+        if (!listed.has(name)) await connection.listTools(signal);
+        const tool = listed.get(name);
+        if (!tool || isTronWriteTool(tool)) {
+          throw new TronError(
+            tool
+              ? `${name} changes something: create the connection with allowWrite: true to call it`
+              : `${name} is not a tool tron lists for this token, so it counts as a write: create the connection with allowWrite: true to call it`,
+            undefined,
+            undefined,
+          );
+        }
+      }
       return rpc<TronCallResult>('tools/call', { name, arguments: args }, signal);
     },
+    allowWrite,
   };
   return connection;
 }
@@ -315,7 +358,10 @@ export function isTronWriteTool(tool: TronToolInfo): boolean {
  * ```
  */
 export interface TronToolsOptions {
-  /** Include tools that change something (default false: an agent gets read tools only). */
+  /**
+   * Include tools that change something (default false: an agent gets read tools only). Needs a connection created
+   * with `allowWrite: true` as well; with any other connection `tronTools()` throws a `TypeError`.
+   */
   allowWrite?: boolean;
   /** Only the tools this returns true for (names, programs ...). */
   include?: (tool: TronToolInfo) => boolean;
@@ -360,11 +406,12 @@ export function tronAnswer(result: TronCallResult, maxLength = 20_000): unknown 
 
 /**
  * The tools tron offers this token, as tools of this package: read-only tools by default, writes only with
- * `allowWrite: true`, narrowed by `include`. Tools with names that are not `^[a-z][a-z0-9_]{1,63}$` are left out.
+ * `allowWrite: true` (here and on the connection), narrowed by `include`. Tools with names that are not `^[a-z][a-z0-9_]{1,63}$` are left out.
  * Each checks its input against tron's schema before it calls tron, and answers through `tronAnswer()`.
  *
  * @param connection - The tron connection.
  * @param options - See `TronToolsOptions`.
+ * @throws TypeError for `allowWrite: true` with a connection that was not created with `allowWrite: true`.
  *
  * @example
  * ```ts
@@ -375,10 +422,14 @@ export function tronAnswer(result: TronCallResult, maxLength = 20_000): unknown 
  * ```
  */
 export async function tronTools(connection: TronConnection, options: TronToolsOptions = {}): Promise<ExponentialTool[]> {
+  const allowWrite = options.allowWrite === true;
+  if (allowWrite && connection.allowWrite !== true) {
+    throw new TypeError('tronTools({ allowWrite: true }) needs a connection created with allowWrite: true');
+  }
   const listed = await connection.listTools();
   return listed
     .filter((tool) => typeof tool?.name === 'string' && /^[a-z][a-z0-9_]{1,63}$/.test(tool.name))
-    .filter((tool) => options.allowWrite === true || !isTronWriteTool(tool))
+    .filter((tool) => allowWrite || !isTronWriteTool(tool))
     .filter((tool) => (options.include ? options.include(tool) : true))
     .map((tool) =>
       defineTool<Record<string, unknown>, unknown>({

@@ -32,8 +32,15 @@ const result = await connection.callTool('content_node_read', { nodeId: 80 });
 show(result);
 assert.deepEqual(result.structuredContent, { node: { id: 80, name: 'Ten minutes of mobility' } });
 
+// without allowWrite the connection calls read-only tools only: a write, or a tool tron does not list, is refused
+// before it is sent
+await assert.rejects(connection.callTool('ticket_create', { title: 'x', priority: 'low' }), (e) => e instanceof TronError && /changes something/.test(e.message));
+await assert.rejects(connection.callTool('no_such_tool', {}), (e) => e instanceof TronError && /counts as a write/.test(e.message));
+assert.equal(tron.requests.filter((r) => r.method === 'tools/call').length, 1);
+
 // failures are TronErrors with status (HTTP) and code (JSON-RPC)
-await assert.rejects(connection.callTool('no_such_tool', {}), (e) => e instanceof TronError && e.code === -32602 && e.status === 200);
+const writing = createTronConnection({ ...options, allowWrite: true });
+await assert.rejects(writing.callTool('no_such_tool', {}), (e) => e instanceof TronError && e.code === -32602 && e.status === 200);
 const wrongToken = createTronConnection({ ...options, token: 'revoked' });
 await assert.rejects(wrongToken.listTools(), (e) => e instanceof TronError && e.status === 401 && /expired or revoked/.test(e.message));
 

@@ -98,10 +98,59 @@ test('tronTools leaves out writes and bad names, and checks the input against tr
   assert.deepEqual(read.map((t) => t.name), ['content_node_read']);
   assert.deepEqual(await read[0]?.execute({ nodeId: 2 } as never), { args: { nodeId: 2 } });
   await assert.rejects(read[0]?.execute({ nodeId: 0 } as never) ?? Promise.resolve(), /at least 1/);
-  const all = await tronTools(connection, { allowWrite: true });
+  const writing = createTronConnection({ url: 'https://s/mcp', token: 't', fetch: s.fetch, allowWrite: true });
+  const all = await tronTools(writing, { allowWrite: true });
   assert.deepEqual(all.map((t) => [t.name, t.write]), [['content_node_read', false], ['content_node_trash', true]]);
-  const only = await tronTools(connection, { allowWrite: true, include: (t) => t.name.endsWith('trash') });
+  const only = await tronTools(writing, { allowWrite: true, include: (t) => t.name.endsWith('trash') });
   assert.equal(only.length, 1);
+});
+
+test('without allowWrite no write tool is offered or executed', async () => {
+  const s = tron();
+  const connection = createTronConnection({ url: 'https://s/mcp', token: 't', fetch: s.fetch });
+  assert.equal(connection.allowWrite, false);
+  // offered: tronTools() leaves the write out, with or without include
+  const offered = await tronTools(connection, { include: () => true });
+  assert.deepEqual(offered.map((t) => t.name), ['content_node_read']);
+  assert.ok(offered.every((t) => !t.write));
+  // asked for anyway: refused before anything is listed or sent
+  const before = s.seen.length;
+  await assert.rejects(tronTools(connection, { allowWrite: true }), (e: unknown) => e instanceof TypeError && /allowWrite: true/.test(e.message));
+  assert.equal(s.seen.length, before);
+  // executed directly: the write never reaches tools/call
+  await assert.rejects(connection.callTool('content_node_trash', { nodeId: 2 }), (e: unknown) => e instanceof TronError && /changes something/.test(e.message));
+  // a tool tron does not list counts as a write
+  await assert.rejects(connection.callTool('content_node_unlisted', {}), (e: unknown) => e instanceof TronError && /counts as a write/.test(e.message));
+  // the typed caller goes through the same connection, so it is refused too
+  const call = typedTronCaller<{ content_node_trash: { nodeId: number } }>(connection);
+  await assert.rejects(call('content_node_trash', { nodeId: 2 }), /changes something/);
+  assert.equal(s.seen.filter((x) => x.body.method === 'tools/call').length, 0);
+});
+
+test('a read tool works without allowWrite; a fresh connection lists the tools once before its first call', async () => {
+  const s = tron();
+  const connection = createTronConnection({ url: 'https://s/mcp', token: 't', fetch: s.fetch });
+  const result = await connection.callTool('content_node_read', { nodeId: 2 });
+  assert.deepEqual(result.structuredContent, { args: { nodeId: 2 } });
+  await connection.callTool('content_node_read', { nodeId: 3 });
+  assert.deepEqual(s.seen.map((x) => x.body.method), ['initialize', 'tools/list', 'tools/call', 'tools/call']);
+  const [tool] = await tronTools(connection);
+  assert.deepEqual(await tool?.execute({ nodeId: 4 } as never), { args: { nodeId: 4 } });
+});
+
+test('with allowWrite on the connection and on tronTools a write tool is offered and executed', async () => {
+  const s = tron();
+  const connection = createTronConnection({ url: 'https://s/mcp', token: 't', fetch: s.fetch, allowWrite: true });
+  assert.equal(connection.allowWrite, true);
+  // the connection alone does not offer writes to an agent: tronTools() still needs its own allowWrite
+  assert.deepEqual((await tronTools(connection)).map((t) => t.name), ['content_node_read']);
+  const tools = await tronTools(connection, { allowWrite: true });
+  const trash = tools.find((t) => t.name === 'content_node_trash');
+  assert.ok(trash?.write);
+  assert.deepEqual(await trash?.execute({ nodeId: 2 } as never), { args: { nodeId: 2 } });
+  const direct = await connection.callTool('content_node_trash', { nodeId: 5 });
+  assert.deepEqual(direct.structuredContent, { args: { nodeId: 5 } });
+  assert.deepEqual(s.seen.filter((x) => x.body.method === 'tools/call').map((x) => x.body.params?.['name']), ['content_node_trash', 'content_node_trash']);
 });
 
 test('tronAnswer prefers structured content, cuts long text, throws on tool errors', () => {
@@ -201,4 +250,21 @@ test('review: tron texts and values cannot inject code into the generated types'
   assert.match(source, /"x"\?: unknown \| 1 \| number \| null \| true;/);
   assert.match(source, /"y"\?: "c\\"d";/);
   assert.ok(!source.includes(' '));
+});
+
+test('a redirect is never followed: fetch gets redirect manual (workerd refuses error) and a 3xx is a TronError', async () => {
+  const modes: unknown[] = [];
+  const fetch = async (_url: string, init: RequestInit): Promise<Response> => {
+    modes.push(init.redirect);
+    return new Response(null, { status: 302, headers: { Location: 'https://elsewhere.test/mcp' } });
+  };
+  const connection = createTronConnection({ url: 'https://s/mcp', token: 't', fetch });
+  await assert.rejects(connection.initialize(), (e: unknown) => e instanceof TronError && e.status === undefined && /redirect, which is refused/.test(e.message));
+  assert.deepEqual(modes, ['manual']);
+  const opaque = async (): Promise<Response> => {
+    const r = new Response(null, { status: 200 });
+    Object.defineProperty(r, 'type', { value: 'opaqueredirect' });
+    return r;
+  };
+  await assert.rejects(createTronConnection({ url: 'https://s/mcp', token: 't', fetch: opaque }).initialize(), /redirect, which is refused/);
 });

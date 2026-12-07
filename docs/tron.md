@@ -11,7 +11,9 @@ import { createTronConnection, tronTools } from '@exponentialcms/ai-tools';
 
 const connection = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '' });
 const readOnly = await tronTools(connection);
-const ticketOnly = await tronTools(connection, { allowWrite: true, include: (t) => t.name === 'ticket_create' });
+
+const writer = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '', allowWrite: true });
+const ticketOnly = await tronTools(writer, { allowWrite: true, include: (t) => t.name === 'ticket_create' });
 ```
 
 ## What tron is
@@ -45,7 +47,8 @@ are refused; each answer must carry the request's id.
 
 1. lists every tool (all pages);
 2. drops tools whose name is not `^[a-z][a-z0-9_]{1,63}$`;
-3. drops writes unless `allowWrite: true` (a write is any tool without `readOnlyHint: true`);
+3. drops writes unless `allowWrite: true` (a write is any tool without `readOnlyHint: true`); `allowWrite: true` with a
+   connection that was not created with `allowWrite: true` throws a `TypeError` before anything is listed;
 4. applies `include`;
 5. wraps each: description (or title, or name), input schema (or `{ type: 'object' }`), `write`, and an `execute()`
    that checks the input against tron's schema, calls the tool and passes the answer through `tronAnswer()`.
@@ -65,15 +68,24 @@ Tron checks every input again; the check here only spares a round trip and gives
 
 ## Writes
 
-- Off by default. Turn them on per agent with `allowWrite: true` and narrow with `include`.
+Writes go through tron only with `allowWrite`, and it is checked in two places:
+
+| Where | Without `allowWrite: true` |
+|---|---|
+| `createTronConnection({ ..., allowWrite })`: what the connection **calls** | `callTool()` (and `typedTronCaller()`, and every tool `tronTools()` made) refuses a tool that tron does not mark read-only, or does not list, with a `TronError`; nothing is sent to tron. The connection lists the tools once to tell. |
+| `tronTools(connection, { allowWrite })`: what an agent is **offered** | write tools are left out; asking for them with a read-only connection throws a `TypeError` |
+
+- Off by default. Turn them on per agent with `allowWrite: true` on both, and narrow with `include`.
+- A tool counts as a write unless tron marks it `readOnlyHint: true`; a tool tron does not list counts as a write.
 - `isTronWriteTool(tool)` tells you which ones they are (also in the generated `TRON_WRITE_TOOLS`).
 - This package never sends a tron call twice.
 - Destructive tools carry `destructiveHint` from tron; you can filter on `tool.annotations` in `include`.
 
 ```ts
-import { tronTools } from '@exponentialcms/ai-tools';
+import { createTronConnection, tronTools } from '@exponentialcms/ai-tools';
 
-const safeWrites = await tronTools(tron, {
+const writer = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: process.env['TRON_TOKEN'] ?? '', allowWrite: true });
+const safeWrites = await tronTools(writer, {
   allowWrite: true,
   include: (t) => t.annotations?.destructiveHint !== true && /^(ticket_|content_draft_)/.test(t.name),
 });
@@ -86,5 +98,6 @@ and tried again on the next call.
 
 ## Calling tron without the model
 
-`connection.callTool(name, args)` calls a tool directly (raw answer). For compile-time checked calls, see
+`connection.callTool(name, args)` calls a tool directly (raw answer); a write only on a connection created with
+`allowWrite: true`. For compile-time checked calls, see
 [tron-types.md](tron-types.md).

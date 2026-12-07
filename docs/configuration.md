@@ -37,6 +37,7 @@ The tool inputs (what the model may send) are listed in [read-tools.md](read-too
 | `fetch` | `(input: string, init: RequestInit) => Promise<Response>` | `globalThis.fetch` | The fetch to call (a mock in tests, a fetch with a proxy). |
 | `timeoutMs` | `number` | `60000` | Milliseconds one JSON-RPC request may take; combined with the caller's signal. |
 | `clientName` | `string` | `exponentialcms-ai-tools` | The client name sent in `initialize`; tron's audit log shows it. |
+| `allowWrite` | `boolean` | `false` | Let `callTool()` run tools that change something. Without it a write tool, or a tool tron does not list, is refused with a `TronError` before anything is sent (the connection lists the tools once to tell). |
 
 ```ts
 import { createTronConnection } from '@exponentialcms/ai-tools';
@@ -53,7 +54,7 @@ const connection = createTronConnection({
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `allowWrite` | `boolean` | `false` | Include tools that are not marked read-only. |
+| `allowWrite` | `boolean` | `false` | Include tools that are not marked read-only. Needs a connection created with `allowWrite: true`; with any other connection `tronTools()` throws `TypeError`. |
 | `include` | `(tool: TronToolInfo) => boolean` | all | Keep only the tools this returns true for (applied after `allowWrite`). |
 | `maxAnswerLength` | `number` | `20000` | The most characters of a tool's answer that reach the model (see `tronAnswer()`). |
 

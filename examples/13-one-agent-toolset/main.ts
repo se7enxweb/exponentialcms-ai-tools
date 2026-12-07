@@ -8,7 +8,7 @@ import { show } from '../_mock/site.js';
 import { aiTool as tool, jsonSchema } from '../_mock/frameworks.js';
 
 const client = createClient({ url: 'https://www.example.com', auth: apiKey('expk_1_read'), fetch: contentSite().fetch });
-const tron = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: 'tron_agent_token', fetch: mockTron().fetch });
+const tron = createTronConnection({ url: 'https://www.example.com/tron/mcp', token: 'tron_agent_token', fetch: mockTron().fetch, allowWrite: true });
 
 const content = createContentTools(client, { maxResults: 10 });
 const fromTron = await tronTools(tron, { allowWrite: true, include: (t) => t.name === 'ticket_create' });

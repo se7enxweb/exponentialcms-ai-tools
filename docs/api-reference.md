@@ -709,6 +709,10 @@ A connection to Exponential Tron, the MCP server of Exponential, over its HTTP t
 `POST`). Every call runs as the user of the token, under that user's roles and policies, and is audited by tron.
 Server side only: the token is a credential of a user.
 
+Without `allowWrite: true` the connection calls read-only tools only: `callTool()` looks the tool up in tron's
+list (listing the tools once when it has not seen them yet) and refuses a tool that changes something, or that
+tron does not list, with a `TronError` before the call is sent.
+
 ```ts declaration
 function createTronConnection(options: TronConnectionOptions): TronConnection;
 ```
@@ -782,7 +786,7 @@ tronAnswer({ content: [{ type: 'text', text: 'a long text' }] }, 6);            
 *function*, from `src/tron.ts`
 
 The tools tron offers this token, as tools of this package: read-only tools by default, writes only with
-`allowWrite: true`, narrowed by `include`. Tools with names that are not `^[a-z][a-z0-9_]{1,63}$` are left out.
+`allowWrite: true` (here and on the connection), narrowed by `include`. Tools with names that are not `^[a-z][a-z0-9_]{1,63}$` are left out.
 Each checks its input against tron's schema before it calls tron, and answers through `tronAnswer()`.
 
 ```ts declaration
@@ -793,6 +797,8 @@ async function tronTools(connection: TronConnection, options: TronToolsOptions =
 |---|---|
 | `connection` | The tron connection. |
 | `options` | See `TronToolsOptions`. |
+
+**Throws:** TypeError for `allowWrite: true` with a connection that was not created with `allowWrite: true`.
 
 **Example**
 
@@ -842,7 +848,8 @@ const forModel = tronAnswer(result);
 *interface*, from `src/tron.ts`
 
 A connection to tron's HTTP transport: `initialize()` (once; again after a failure), `listTools()` (every page)
-and `callTool()`.
+and `callTool()`. `callTool()` runs a tool that changes something only when the connection was created with
+`allowWrite: true`; `allowWrite` tells which.
 
 ```ts declaration
 interface TronConnection {
@@ -855,6 +862,7 @@ interface TronConnection {
     }>;
     listTools(signal?: AbortSignal): Promise<TronToolInfo[]>;
     callTool(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<TronCallResult>;
+    readonly allowWrite?: boolean;
 }
 ```
 
@@ -863,6 +871,7 @@ interface TronConnection {
 | `initialize` | `Promise<{ protocolVersion: string; serverInfo?: { name: string; version: string } }>` |  |  |
 | `listTools` | `Promise<TronToolInfo[]>` |  |  |
 | `callTool` | `Promise<TronCallResult>` |  |  |
+| `allowWrite?` | `boolean` |  | Whether `callTool()` may run tools that change something (`TronConnectionOptions.allowWrite`). |
 
 **Example**
 
@@ -887,6 +896,7 @@ interface TronConnectionOptions {
     fetch?: (input: string, init: RequestInit) => Promise<Response>;
     timeoutMs?: number;
     clientName?: string;
+    allowWrite?: boolean;
 }
 ```
 
@@ -897,6 +907,7 @@ interface TronConnectionOptions {
 | `fetch?` | `(input: string, init: RequestInit) => Promise<Response>` |  |  |
 | `timeoutMs?` | `number` |  | Milliseconds a call may take (default 60 000). |
 | `clientName?` | `string` |  | The client name tron's audit log shows (default exponentialcms-ai-tools). |
+| `allowWrite?` | `boolean` |  | Let `callTool()` run tools that change something (default false). Without it a call of a write tool (any tool tron does not mark read-only, or does not list) is refused with a `TronError` before anything is sent to it. |
 
 **Example**
 
@@ -969,7 +980,7 @@ interface TronToolsOptions {
 
 | Member | Type | Default | Description |
 |---|---|---|---|
-| `allowWrite?` | `boolean` |  | Include tools that change something (default false: an agent gets read tools only). |
+| `allowWrite?` | `boolean` |  | Include tools that change something (default false: an agent gets read tools only). Needs a connection created with `allowWrite: true` as well; with any other connection `tronTools()` throws a `TypeError`. |
 | `include?` | `(tool: TronToolInfo) => boolean` |  | Only the tools this returns true for (names, programs ...). |
 | `maxAnswerLength?` | `number` |  | At most this many characters of a tool's text answer go to the model (default 20 000). |
 

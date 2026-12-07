@@ -36,7 +36,8 @@ Not through the read tools: they send fixed queries with the model's values as v
 `api_graphql` may run a query as the token's user; it only appears when tron offers it.
 
 **Why does `tronTools()` hide tools?**
-Tools not marked read-only are left out unless `allowWrite: true`; tools with invalid names are always left out.
+Tools not marked read-only are left out unless `allowWrite: true` (on `tronTools()` and on the connection); tools
+with invalid names are always left out.
 
 **Does it stream?**
 Tool answers are returned whole. Streaming the model's answer is the framework's job.
