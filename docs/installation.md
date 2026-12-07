@@ -33,28 +33,20 @@ npm install @exponentialcms/ai-tools @exponentialcms/query @exponentialcms/clien
 The adapters take the framework's helpers as arguments, so this package imports none of the frameworks and works with
 the version you have. Tron needs nothing installed: the connection uses `fetch`.
 
-### Before the first npm release
-
-Until 1.0.0 is on the npm registry, install from GitHub. The package builds itself on install (its `prepare` script
-runs `npm run build`):
-
-```bash
-npm install github:se7enxweb/exponentialcms-ai-tools github:se7enxweb/exponentialcms-query github:se7enxweb/exponentialcms-client
-```
-
-Pin commits for reproducible builds: `github:se7enxweb/exponentialcms-ai-tools#<commit>`.
-
 ## Runtimes
 
 | Runtime | Version | Tested in CI | Notes |
 |---|---|---|---|
 | Node.js | 20.3 and later (20, 22, 24 in CI) | yes, every push | 20.3 is the first with `AbortSignal.any`, which the tron connection uses |
-| Bun | current | no | standard Web APIs only |
-| Deno | 2.x | no | `npm:` specifiers |
-| Cloudflare Workers, Vercel / Netlify edge, Deno Deploy | current | no | the tools and the tron connection use only `fetch` and `AbortSignal`; keep keys and tokens in the platform's secrets |
+| Bun | 1.x | yes, runtime cases (Bun 1.4) | standard Web APIs only |
+| Deno | 2.x | yes, runtime cases (Deno 2.9) | `npm:` specifiers |
+| Cloudflare Workers (workerd) | current | yes, runtime cases (workerd through Miniflare) | keep keys and tokens in the platform's secrets |
+| Vercel / Netlify edge, Deno Deploy | current | no | the tools and the tron connection use only `fetch` and `AbortSignal`, as in workerd and Deno |
 | Browsers | | not supported on purpose | keys and tron tokens must never reach a browser; run agents on a server |
 
-"No" means: only standard APIs are used, but CI does not run there. The command `exponential-tron-types` needs
+The runtime cases ([test/runtime/cases.mjs](../test/runtime/cases.mjs)) run the tron connection (JSON-RPC over
+`fetch`, timeouts, error statuses), the write gate and the read tools with an `AbortSignal` over real HTTP in each
+runtime. "No" means: only standard APIs are used, but CI does not run there. The command `exponential-tron-types` needs
 Node.js.
 
 ## The command
