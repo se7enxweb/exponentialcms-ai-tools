@@ -20,8 +20,8 @@ npm i @exponentialcms/ai-tools @exponentialcms/query @exponentialcms/client
 
 | Package | Version | Why |
 |---|---|---|
-| `@exponentialcms/query` | `^1.0.0` (peer dependency) | the GraphQL documents of the read tools |
-| `@exponentialcms/client` | `^1.0.0` (for the read tools) | the client `createContentTools()` reads with; tron's tools need none |
+| `@exponentialcms/query` | `^1.0.2` (peer dependency) | the GraphQL documents of the read tools |
+| `@exponentialcms/client` | `^1.0.2` (for the read tools) | the client `createContentTools()` reads with; tron's tools need none |
 
 Exponential 6.0.15 or later (main) with the GraphQL API for the read tools; for tron's tools, the tron extension with
 its HTTP transport (`tron.ini [HTTPSettings]`). Node.js 20.3 or later.

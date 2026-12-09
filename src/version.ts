@@ -8,4 +8,4 @@
  * console.log(`@exponentialcms/ai-tools ${VERSION}`);
  * ```
  */
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.2';

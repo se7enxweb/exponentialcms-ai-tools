@@ -24,7 +24,7 @@ npm install @exponentialcms/ai-tools @exponentialcms/query @exponentialcms/clien
 | Package | Role | Needed for |
 |---|---|---|
 | `@exponentialcms/ai-tools` | this package; no runtime dependency | everything |
-| `@exponentialcms/query` | **peer** (`^1.0.0`): the read tools build their queries with it | `createContentTools()` (installed with the package by npm 7+, but list it yourself) |
+| `@exponentialcms/query` | **peer** (`^1.0.2`): the read tools build their queries with it | `createContentTools()` (installed with the package by npm 7+, but list it yourself) |
 | `@exponentialcms/client` | the client the read tools call (any object with `request()` works) | the read tools |
 | `ai` | the Vercel AI SDK | `toVercelAiTools()` (you pass its `tool` and `jsonSchema`) |
 | `@langchain/core` | LangChain.js | `toLangChainTools()` (you pass its `tool`) |

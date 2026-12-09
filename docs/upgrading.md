@@ -6,7 +6,7 @@ and how to upgrade safely. **When to read it.** Before you pin a version range, 
 Quick example, the range most applications should use:
 
 ```json
-{ "dependencies": { "@exponentialcms/ai-tools": "^1.0.0" } }
+{ "dependencies": { "@exponentialcms/ai-tools": "^1.0.2" } }
 ```
 
 ## Versions
