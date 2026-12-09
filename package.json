@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/ai-tools",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Typed tools for AI agents on the Exponential CMS: read tools on the GraphQL client, the audited tools of Exponential Tron (MCP), their input types, and adapters for the Vercel AI SDK, LangChain.js and Mastra.",
   "keywords": [
     "exponential",
@@ -84,7 +84,7 @@
     "examples": "node scripts/clean.mjs build-examples && tsc -p tsconfig.examples.json && node scripts/run-examples.mjs"
   },
   "peerDependencies": {
-    "@exponentialcms/query": "^1.0.0"
+    "@exponentialcms/query": "^1.0.2"
   },
   "publishConfig": {
     "access": "public",
@@ -92,8 +92,8 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#33e7880b78b978366a4197ec7fde26252299e6f7",
-    "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#c1bdfbd3d2100d5549e505ffa14da43674366d6c",
+    "@exponentialcms/client": "^1.0.2",
+    "@exponentialcms/query": "^1.0.2",
     "@types/node": "20.19.43",
     "eslint": "10.16.0",
     "typescript": "5.9.3",

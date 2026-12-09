@@ -14,8 +14,6 @@ bridge of Exponential, and writes for agents go only through tron, only with `al
 
 ## Install
 
-> Not on npm yet: until the first release, install it from GitHub: `npm i github:se7enxweb/exponentialcms-ai-tools`.
-
 ```bash
 npm i @exponentialcms/ai-tools @exponentialcms/query @exponentialcms/client
 ```
