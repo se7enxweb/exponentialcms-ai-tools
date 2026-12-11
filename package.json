@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/ai-tools",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Typed tools for AI agents on the Exponential CMS: read tools on the GraphQL client, the audited tools of Exponential Tron (MCP), their input types, and adapters for the Vercel AI SDK, LangChain.js and Mastra.",
   "keywords": [
     "exponential",
