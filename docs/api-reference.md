@@ -1616,7 +1616,7 @@ const helpers: VercelAiHelpers<unknown> = { tool, jsonSchema, version: 5 };
 The version of this package, the same as its `package.json` (a test keeps them equal).
 
 ```ts declaration
-const VERSION: "1.0.2";
+const VERSION: "1.0.3";
 ```
 
 **Example**
