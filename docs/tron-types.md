@@ -91,7 +91,8 @@ installation may offer fewer or more tools: generate from its catalogue for exac
 
 `typedTronCaller<TInputs>(connection)` returns `call(name, args, signal?)`, which the compiler checks against
 `TInputs`. It answers tron's raw `TronCallResult`; use `tronAnswer()` for a model, or read `structuredContent` and
-`content` yourself. It does not check input at run time (the compiler did); tron checks it again.
+`content` yourself. It does not check input at run time (the compiler did); tron checks it again. It calls through the connection, so a tool that changes something runs only on a connection
+created with `allowWrite: true`; otherwise the call is refused with a `TronError` before it is sent.
 
 ## Keeping the file current
 

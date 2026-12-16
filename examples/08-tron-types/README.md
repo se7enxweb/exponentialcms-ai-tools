@@ -7,7 +7,7 @@ npm run build && npm run examples -- 08
 ```
 
 `tronToolTypes(tools)` writes a module with `interface TronToolInputs` (one key per tool, its input type, its
-description as a doc comment, "Changes something" on writes) and `TRON_WRITE_TOOLS`. `typedTronCaller<TronToolInputs>()`
+description as a doc comment, "Changes something" on writes) and `TRON_WRITE_TOOLS`. `typedTronCaller<TronToolInputs>()` (a write tool only on a connection made with `allowWrite: true`)
 then checks every call at compile time. It returns tron's raw `TronCallResult`; pass it through `tronAnswer()` for
 the model.
 

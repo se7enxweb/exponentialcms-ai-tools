@@ -21,8 +21,9 @@ const tronRead = await tronTools(connection);                                   
 2. **The site decides.** Every read runs with the key's rights, every tron call as the token's user under that user's
    roles and policies. The model cannot widen them. The most important decision is therefore *which* credentials an
    agent gets.
-3. **Writes are opt-in and audited.** The read tools only read. Writes exist only through tron, are left out unless
-   `allowWrite: true`, and tron audits every call.
+3. **Writes are opt-in and audited.** The read tools only read. Writes exist only through tron, and only with
+   `allowWrite: true`: without it a connection refuses to call a tool that changes something (nothing is sent), and
+   `tronTools()` offers none. Tron audits every call.
 
 ## What the package does for you
 
@@ -35,7 +36,8 @@ const tronRead = await tronTools(connection);                                   
 | huge tool answers flooding the model (and your bill) | tron answers are cut at `maxAnswerLength` (20 000) |
 | regular expressions from the server that hang the process | patterns that could backtrack, are invalid or long are left to tron; long strings are not matched |
 | code injection through tron's texts in generated types | descriptions are escaped in comments, names and values quoted, bad names dropped |
-| a write tool slipping into a read-only agent | only tools marked `readOnlyHint` count as read-only; anything else is a write |
+| a write tool slipping into a read-only agent | only tools marked `readOnlyHint` count as read-only; anything else, and any tool tron does not list, is a write. `tronTools()` offers writes only with `allowWrite: true` |
+| a write run by code that only meant to read | a connection without `allowWrite: true` refuses to call a write tool (`TronError`, nothing sent), also through `typedTronCaller()` |
 | a token sent in clear text or to another host | `https` only (localhost excepted), no credentials in the URL, redirects refused |
 | a token in the process list | the command refuses `--token`; it reads a file or `TRON_TOKEN` |
 | answers mixed up between requests | each JSON-RPC answer must carry its request's id |

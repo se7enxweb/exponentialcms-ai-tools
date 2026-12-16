@@ -44,7 +44,7 @@ the tool's answer, Mastra as a failed call). A `ToolInputError` is exactly what 
 
 | Cause | `status` | `code` | Message starts with |
 |---|---|---|---|
-| tron could not be reached (DNS, TLS, refused, timeout after `timeoutMs`, redirect) | `undefined` | `undefined` | `tron could not be reached:` |
+| tron could not be reached (DNS, TLS, refused, timeout after `timeoutMs`), or answered with a redirect (never followed) | `undefined` | `undefined` | `tron could not be reached:` |
 | 401 | 401 | | `tron refused <method>: the token is missing, unknown, expired or revoked` |
 | 403 | 403 | | `... the user may not use tron, or the origin is foreign` |
 | another HTTP status (404 when the transport is off, 5xx) | the status | | `tron refused <method>: HTTP <status>` |
@@ -56,6 +56,8 @@ the tool's answer, Mastra as a failed call). A `ToolInputError` is exactly what 
 | a protocol version this client does not speak | | | `tron speaks protocol ...` |
 | more than 100 pages of tools | | | `tron listed more than 100 pages of tools` |
 | the tool answered with `isError` (through `tronAnswer()`) | | | `the tool answered with an error: <the tool's text>` |
+| `callTool()` of a write tool on a connection without `allowWrite: true` (nothing sent) | | | `<name> changes something: create the connection with allowWrite: true ...` |
+| `callTool()` of a tool tron does not list, without `allowWrite: true` (nothing sent) | | | `<name> is not a tool tron lists for this token, so it counts as a write ...` |
 
 A failed `initialize` is forgotten: the next call tries again.
 

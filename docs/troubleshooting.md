@@ -38,7 +38,9 @@ console.log((await tron.listTools()).map((t) => t.name));
 | `tron could not be reached: ... redirect` | the URL redirects (http to https, a trailing slash) | use the final URL; redirects are refused on purpose |
 | `tron speaks protocol ...` | tron negotiated a version this client does not speak | update this package or tron |
 | `tron answered ... with something that is not JSON` | tron answered with an event stream, or a proxy answered HTML | check the URL and proxies; this client reads JSON answers only |
-| `tronTools()` returns an empty list | every tool of the user is a write, or your `include` filters everything | `allowWrite: true` if you mean it; check `include` |
+| `tronTools()` returns an empty list | every tool of the user is a write, or your `include` filters everything | `allowWrite: true` (on the connection and on `tronTools()`) if you mean it; check `include` |
+| `TypeError: tronTools({ allowWrite: true }) needs a connection created with allowWrite: true` | writes asked of `tronTools()` on a read-only connection | create the connection with `allowWrite: true` as well |
+| `TronError: <name> changes something: create the connection with allowWrite: true ...` | `callTool()` of a write tool on a read-only connection; nothing was sent | `allowWrite: true` on the connection if you mean it |
 | a tool is missing | tron does not list it for this user, or its name is not `^[a-z][a-z0-9_]{1,63}$` | check the user's roles and the tool's name |
 | `the tool answered with an error: ...` | the tool ran and failed (bad arguments, no rights on that content) | read the text; the model usually can correct the call |
 

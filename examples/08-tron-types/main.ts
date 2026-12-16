@@ -22,7 +22,8 @@ interface TronToolInputs {
   ticket_create: { title: string; priority?: 'low' | 'normal' | 'high' };
 }
 const tron = mockTron();
-const call = typedTronCaller<TronToolInputs>(createTronConnection({ url: 'https://www.example.com/tron/mcp', token: 'tron_agent_token', fetch: tron.fetch }));
+// ticket_create changes something: the connection calls it only when made with allowWrite: true
+const call = typedTronCaller<TronToolInputs>(createTronConnection({ url: 'https://www.example.com/tron/mcp', token: 'tron_agent_token', fetch: tron.fetch, allowWrite: true }));
 const result = await call('ticket_create', { title: 'Broken link', priority: 'normal' });
 assert.equal(result.content[0]?.text, 'ticket "Broken link" opened');
 // @ts-expect-error: the compiler refuses an input tron's schema does not allow
